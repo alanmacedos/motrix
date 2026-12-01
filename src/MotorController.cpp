@@ -1,3 +1,4 @@
+
 #include <Arduino.h>
 #include <cstdlib>
 #include <cstring>
@@ -19,12 +20,21 @@ namespace
     constexpr uint8_t REAR_RIGHT_IN2_PIN = 19;
     constexpr uint8_t REAR_SLEEP_PIN = 32;
 
+    // Dedicated LEDC channels.
+    constexpr uint8_t FRONT_LEFT_IN1_CHANNEL = 0;
+    constexpr uint8_t FRONT_LEFT_IN2_CHANNEL = 1;
+    constexpr uint8_t FRONT_RIGHT_IN1_CHANNEL = 2;
+    constexpr uint8_t FRONT_RIGHT_IN2_CHANNEL = 3;
+
+    constexpr uint8_t REAR_LEFT_IN1_CHANNEL = 4;
+    constexpr uint8_t REAR_LEFT_IN2_CHANNEL = 5;
+    constexpr uint8_t REAR_RIGHT_IN1_CHANNEL = 6;
+    constexpr uint8_t REAR_RIGHT_IN2_CHANNEL = 7;
+
     constexpr uint32_t PWM_FREQUENCY = 20000;
     constexpr uint8_t PWM_RESOLUTION = 8;
     constexpr uint32_t PWM_MAX_DUTY = (1U << PWM_RESOLUTION) - 1U;
 
-    // Change an individual value to true if that motor runs in the
-    // opposite direction during the first low-speed movement test.
     constexpr bool FRONT_LEFT_INVERTED = false;
     constexpr bool FRONT_RIGHT_INVERTED = false;
     constexpr bool REAR_LEFT_INVERTED = false;
@@ -32,15 +42,21 @@ namespace
 
     constexpr uint32_t DRIVER_WAKEUP_TIME_US = 1000;
 
-    constexpr uint8_t MOTOR_INPUT_PINS[] = {
-        FRONT_LEFT_IN1_PIN,
-        FRONT_LEFT_IN2_PIN,
-        FRONT_RIGHT_IN1_PIN,
-        FRONT_RIGHT_IN2_PIN,
-        REAR_LEFT_IN1_PIN,
-        REAR_LEFT_IN2_PIN,
-        REAR_RIGHT_IN1_PIN,
-        REAR_RIGHT_IN2_PIN};
+    struct PwmOutput
+    {
+        uint8_t pin;
+        uint8_t channel;
+    };
+
+    constexpr PwmOutput MOTOR_PWM_OUTPUTS[] = {
+        {FRONT_LEFT_IN1_PIN, FRONT_LEFT_IN1_CHANNEL},
+        {FRONT_LEFT_IN2_PIN, FRONT_LEFT_IN2_CHANNEL},
+        {FRONT_RIGHT_IN1_PIN, FRONT_RIGHT_IN1_CHANNEL},
+        {FRONT_RIGHT_IN2_PIN, FRONT_RIGHT_IN2_CHANNEL},
+        {REAR_LEFT_IN1_PIN, REAR_LEFT_IN1_CHANNEL},
+        {REAR_LEFT_IN2_PIN, REAR_LEFT_IN2_CHANNEL},
+        {REAR_RIGHT_IN1_PIN, REAR_RIGHT_IN1_CHANNEL},
+        {REAR_RIGHT_IN2_PIN, REAR_RIGHT_IN2_CHANNEL}};
 
     int clampPercent(int value)
     {
@@ -70,33 +86,35 @@ namespace
 bool MotorController::begin()
 {
     if (initialized)
-    {
         return true;
-    }
 
-    // Keep both drivers disabled while configuring their PWM inputs.
+    // Keep both drivers disabled during PWM configuration.
     pinMode(FRONT_SLEEP_PIN, OUTPUT);
     pinMode(REAR_SLEEP_PIN, OUTPUT);
+
     digitalWrite(FRONT_SLEEP_PIN, LOW);
     digitalWrite(REAR_SLEEP_PIN, LOW);
 
-    for (uint8_t pin : MOTOR_INPUT_PINS)
+    for (const PwmOutput &output : MOTOR_PWM_OUTPUTS)
     {
-        if (!ledcAttach(pin, PWM_FREQUENCY, PWM_RESOLUTION))
+        if (ledcSetup(output.channel, PWM_FREQUENCY, PWM_RESOLUTION) == 0)
         {
-            Serial.printf("Failed to attach PWM to GPIO %u\n", pin);
+            Serial.printf(
+                "Failed to configure PWM channel %u\n",
+                output.channel);
 
-            for (uint8_t cleanupPin : MOTOR_INPUT_PINS)
+            for (const PwmOutput &cleanup : MOTOR_PWM_OUTPUTS)
             {
-                ledcDetach(cleanupPin);
-                pinMode(cleanupPin, OUTPUT);
-                digitalWrite(cleanupPin, LOW);
+                ledcDetachPin(cleanup.pin);
+                pinMode(cleanup.pin, OUTPUT);
+                digitalWrite(cleanup.pin, LOW);
             }
 
             return false;
         }
 
-        ledcWrite(pin, 0);
+        ledcAttachPin(output.pin, output.channel);
+        ledcWrite(output.channel, 0);
     }
 
     initialized = true;
@@ -104,23 +122,21 @@ bool MotorController::begin()
     rearDriverEnabled = false;
 
     Serial.println("Motor controller initialized (2x DRV8833, 4 motors).");
+
     return true;
 }
 
 void MotorController::update(const ControlState &control)
 {
     if (!initialized)
-    {
         return;
-    }
 
-    // Forward and reverse controls are combined into one signed command.
-    // If both sliders are active, the larger value determines direction.
     const int drive = clampPercent(control.throttle - control.reverse);
     const int steering = clampPercent(control.steering);
 
     int leftSpeed = 0;
     int rightSpeed = 0;
+
     mixDifferentialDrive(drive, steering, leftSpeed, rightSpeed);
 
     const bool useFront =
@@ -143,56 +159,53 @@ void MotorController::update(const ControlState &control)
     if (useFront && frontDriverEnabled)
     {
         writeMotor(
-            FRONT_LEFT_IN1_PIN,
-            FRONT_LEFT_IN2_PIN,
+            FRONT_LEFT_IN1_CHANNEL,
+            FRONT_LEFT_IN2_CHANNEL,
             leftSpeed,
             FRONT_LEFT_INVERTED);
 
         writeMotor(
-            FRONT_RIGHT_IN1_PIN,
-            FRONT_RIGHT_IN2_PIN,
+            FRONT_RIGHT_IN1_CHANNEL,
+            FRONT_RIGHT_IN2_CHANNEL,
             rightSpeed,
             FRONT_RIGHT_INVERTED);
     }
     else
     {
-        writeMotor(FRONT_LEFT_IN1_PIN, FRONT_LEFT_IN2_PIN, 0, false);
-        writeMotor(FRONT_RIGHT_IN1_PIN, FRONT_RIGHT_IN2_PIN, 0, false);
+        writeMotor(FRONT_LEFT_IN1_CHANNEL, FRONT_LEFT_IN2_CHANNEL, 0, false);
+        writeMotor(FRONT_RIGHT_IN1_CHANNEL, FRONT_RIGHT_IN2_CHANNEL, 0, false);
     }
 
     if (useRear && rearDriverEnabled)
     {
         writeMotor(
-            REAR_LEFT_IN1_PIN,
-            REAR_LEFT_IN2_PIN,
+            REAR_LEFT_IN1_CHANNEL,
+            REAR_LEFT_IN2_CHANNEL,
             leftSpeed,
             REAR_LEFT_INVERTED);
 
         writeMotor(
-            REAR_RIGHT_IN1_PIN,
-            REAR_RIGHT_IN2_PIN,
+            REAR_RIGHT_IN1_CHANNEL,
+            REAR_RIGHT_IN2_CHANNEL,
             rightSpeed,
             REAR_RIGHT_INVERTED);
     }
     else
     {
-        writeMotor(REAR_LEFT_IN1_PIN, REAR_LEFT_IN2_PIN, 0, false);
-        writeMotor(REAR_RIGHT_IN1_PIN, REAR_RIGHT_IN2_PIN, 0, false);
+        writeMotor(REAR_LEFT_IN1_CHANNEL, REAR_LEFT_IN2_CHANNEL, 0, false);
+        writeMotor(REAR_RIGHT_IN1_CHANNEL, REAR_RIGHT_IN2_CHANNEL, 0, false);
     }
 }
 
 void MotorController::stop()
 {
     if (!initialized)
-    {
         return;
-    }
 
-    // Set all H-bridge inputs low before putting the drivers to sleep.
-    writeMotor(FRONT_LEFT_IN1_PIN, FRONT_LEFT_IN2_PIN, 0, false);
-    writeMotor(FRONT_RIGHT_IN1_PIN, FRONT_RIGHT_IN2_PIN, 0, false);
-    writeMotor(REAR_LEFT_IN1_PIN, REAR_LEFT_IN2_PIN, 0, false);
-    writeMotor(REAR_RIGHT_IN1_PIN, REAR_RIGHT_IN2_PIN, 0, false);
+    writeMotor(FRONT_LEFT_IN1_CHANNEL, FRONT_LEFT_IN2_CHANNEL, 0, false);
+    writeMotor(FRONT_RIGHT_IN1_CHANNEL, FRONT_RIGHT_IN2_CHANNEL, 0, false);
+    writeMotor(REAR_LEFT_IN1_CHANNEL, REAR_LEFT_IN2_CHANNEL, 0, false);
+    writeMotor(REAR_RIGHT_IN1_CHANNEL, REAR_RIGHT_IN2_CHANNEL, 0, false);
 
     digitalWrite(FRONT_SLEEP_PIN, LOW);
     digitalWrite(REAR_SLEEP_PIN, LOW);
@@ -207,48 +220,42 @@ void MotorController::setDriverEnabled(
     bool &currentState)
 {
     if (enabled == currentState)
-    {
         return;
-    }
 
     digitalWrite(sleepPin, enabled ? HIGH : LOW);
     currentState = enabled;
 
     if (enabled)
-    {
         delayMicroseconds(DRIVER_WAKEUP_TIME_US);
-    }
 }
 
 void MotorController::writeMotor(
-    uint8_t inputA,
-    uint8_t inputB,
+    uint8_t channelA,
+    uint8_t channelB,
     int speed,
     bool inverted)
 {
     speed = clampPercent(speed);
 
     if (inverted)
-    {
         speed = -speed;
-    }
 
     const uint32_t duty =
         (static_cast<uint32_t>(abs(speed)) * PWM_MAX_DUTY) / 100U;
 
     if (speed > 0)
     {
-        ledcWrite(inputA, duty);
-        ledcWrite(inputB, 0);
+        ledcWrite(channelA, duty);
+        ledcWrite(channelB, 0);
     }
     else if (speed < 0)
     {
-        ledcWrite(inputA, 0);
-        ledcWrite(inputB, duty);
+        ledcWrite(channelA, 0);
+        ledcWrite(channelB, duty);
     }
     else
     {
-        ledcWrite(inputA, 0);
-        ledcWrite(inputB, 0);
+        ledcWrite(channelA, 0);
+        ledcWrite(channelB, 0);
     }
 }

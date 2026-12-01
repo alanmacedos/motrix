@@ -1,280 +1,328 @@
-﻿
-const socket = new WebSocket("ws://192.168.4.1:81");
+﻿(() => {
+    'use strict';
 
-// --------------------------------------------------
-// SEND CONTROL
-// --------------------------------------------------
-
-function sendControl() {
-
-    if (socket.readyState !== WebSocket.OPEN) return;
-
-    const selectedTraction = document.querySelector(
-        '.traction-option[aria-pressed="true"]'
-    );
-
-    const command = {
-        type: "control",
-
-        steering: Number(document.querySelector('#steering').value),
-        throttle: Number(document.querySelector('#throttle').value),
-        reverse: Number(document.querySelector('#reverse').value),
-
-        traction: selectedTraction
-            ? selectedTraction.dataset.traction
-            : "rwd",
-
-        lights: lightsToggleState()
+    const elements = {
+        steering: document.querySelector('#steering'),
+        throttle: document.querySelector('#throttle'),
+        reverse: document.querySelector('#reverse'),
+        steeringValue: document.querySelector('#steeringValue'),
+        throttleValue: document.querySelector('#throttleValue'),
+        reverseValue: document.querySelector('#reverseValue'),
+        connectionStatus: document.querySelector('#connectionStatus'),
+        connectionLight: document.querySelector('.connection-light'),
+        manualMode: document.querySelector('#manualSteeringMode'),
+        tiltMode: document.querySelector('#tiltSteeringMode'),
+        tiltStatus: document.querySelector('#tiltStatus'),
+        calibrateTilt: document.querySelector('#calibrateTilt'),
+        lightsToggle: document.querySelector('#lightsToggle'),
+        lightsStatus: document.querySelector('#lightsStatus'),
+        emergencyStop: document.querySelector('#emergencyStop'),
+        installButton: document.querySelector('#installButton')
     };
 
-    socket.send(JSON.stringify(command));
-}
-
-// Continuous transmission every 100 ms
-setInterval(sendControl, 100);
-
-// --------------------------------------------------
-// LIGHTS
-// --------------------------------------------------
-
-function lightsToggleState() {
-
-    return document.querySelector('#lightsToggle')
-        .getAttribute('aria-pressed') === 'true';
-}
-
-// --------------------------------------------------
-// CONNECTION EVENTS
-// --------------------------------------------------
-
-socket.onopen = () => {
-
-    console.log("Connected to Motrix!");
-
-    sendControl();
-};
-
-socket.onclose = () => {
-
-    console.log("Connection closed!");
-};
-
-socket.onerror = (error) => {
-
-    console.log("Connection error:", error);
-};                                              
-
-socket.onmessage = (event) => {
-
-    console.log("Response received: ", event.data);
-
-    try {
-
-        const response = JSON.parse(event.data);
-
-        if (response.type === "ack") {
-
-            console.log(response.message);
-        }
-    }
-
-    catch (error) {
-
-        console.error("Erro ao interpretar resposta: ", error);
-    }
-};
-
-(() => {
-
     const tractionOptions = [...document.querySelectorAll('.traction-option')];
-    const lightsToggle = document.querySelector('#lightsToggle');
-    const activeDrives = new Set();
+    let socket = null;
+    let reconnectTimer = null;
+    let installPrompt = null;
+    let manualLightsRequest = false;
+    let steeringMode = 'manual';
+    let currentSteering = 0;
+    let latestGamma = null;
+    let lastOrientationAt = 0;
+    let gammaCenter = 0;
+    let orientationAvailable = false;
+    let lastStatus = null;
 
-    // Atualiza o valor e a barra de progresso de um input range
-    function updateRange(input, output) {
-
-        const value = Number(input.value);
-
-        output.textContent = `${value}%`;
-
-        const progress =
-            (value - Number(input.min)) /
-            (Number(input.max) - Number(input.min));
-
-        const shell = input.closest('.range-shell');
-
-        if (shell) {
-
-            shell.style.setProperty('--progress', progress);
-        }
+    function setConnection(connected) {
+        elements.connectionStatus.textContent = connected ? 'Conectado' : 'Desconectado';
+        elements.connectionLight.style.background = connected ? '#79b879' : '#a34a42';
     }
 
-    // Configura o comportamento de um input range
-    function bindRange(id, outputId) {
-        const input = document.querySelector(`#${id}`);
-        const output = document.querySelector(`#${outputId}`);
+    function selectedTraction() {
+        const selected = tractionOptions.find((option) => option.getAttribute('aria-pressed') === 'true');
+        return selected ? selected.dataset.traction : 'rwd';
+    }
 
+    function sendControl() {
+        if (steeringMode === 'tilt' && Date.now() - lastOrientationAt > 500) {
+            currentSteering = 0;
+            elements.steering.value = '0';
+            elements.steeringValue.textContent = '0%';
+        }
+        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+        socket.send(JSON.stringify({
+            type: 'control',
+            steering: currentSteering,
+            throttle: Number(elements.throttle.value),
+            reverse: Number(elements.reverse.value),
+            traction: selectedTraction(),
+            lights: manualLightsRequest
+        }));
+    }
+
+    function sendEmergencyStop() {
+        elements.throttle.value = '0';
+        elements.reverse.value = '0';
+        elements.steering.value = '0';
+        currentSteering = 0;
+        updateRange(elements.throttle, elements.throttleValue);
+        updateRange(elements.reverse, elements.reverseValue);
+        updateRange(elements.steering, elements.steeringValue);
+
+        if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: 'stop' }));
+        }
+        sendControl();
+    }
+
+    function connect() {
+        const host = window.location.hostname || '192.168.4.1';
+        socket = new WebSocket(`ws://${host}:81`);
+
+        socket.onopen = () => {
+            setConnection(true);
+            sendControl();
+        };
+
+        socket.onclose = () => {
+            setConnection(false);
+            clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(connect, 1500);
+        };
+
+        socket.onerror = () => {
+            setConnection(false);
+            socket.close();
+        };
+
+        socket.onmessage = (event) => {
+            try {
+                const response = JSON.parse(event.data);
+                if (response.type === 'status') {
+                    lastStatus = response;
+                    renderLightingStatus(response);
+                } else if (response.type === 'ack' && response.message !== 'Control applied') {
+                    console.warn('Motrix:', response.message);
+                }
+            } catch (error) {
+                console.error('Invalid response from Motrix:', error);
+            }
+        };
+    }
+
+    function renderLightingStatus(status) {
+        const isOn = Boolean(status.lightsOn);
+        const isDark = Boolean(status.dark);
+        elements.lightsToggle.setAttribute('aria-pressed', String(isOn));
+        elements.lightsToggle.classList.toggle('auto-on', isDark && isOn);
+        elements.lightsStatus.textContent = isDark
+            ? 'AUTOMÁTICO · ESCURO'
+            : (manualLightsRequest ? 'LIGADO MANUALMENTE' : 'DESLIGADO · CLARO');
+        elements.lightsToggle.title = `LDR: ${status.ldr} · ${isDark ? 'Ambiente escuro' : 'Ambiente claro'}`;
+    }
+
+    function updateRange(input, output) {
+        const value = Number(input.value);
+        output.textContent = `${value}%`;
+        const progress = (value - Number(input.min)) / (Number(input.max) - Number(input.min));
+        const shell = input.closest('.range-shell');
+        if (shell) shell.style.setProperty('--progress', progress);
+    }
+
+    function bindDriveRange(input, output) {
         let pressed = false;
-
-        // Retorna o controle ao valor zero após a interação
         const reset = () => {
-
             if (!pressed) return;
-
             pressed = false;
             input.value = '0';
-
             updateRange(input, output);
-
-            input.dispatchEvent(
-
-                new Event('change', { bubbles: true })
-            );
+            sendControl();
         };
 
         input.addEventListener('input', () => {
-
             updateRange(input, output);
             sendControl();
         });
-
-        input.addEventListener('change', sendControl);
-
-        input.addEventListener('pointerdown', () => {
-
-            pressed = true;
-        });
-
+        input.addEventListener('pointerdown', () => { pressed = true; });
         input.addEventListener('keydown', (event) => {
-
-            if (
-                event.key.startsWith('Arrow') ||
-                event.key === ' '
-            ) {
-                pressed = true;
-            }
+            if (event.key.startsWith('Arrow') || event.key === ' ') pressed = true;
         });
-
         input.addEventListener('keyup', reset);
         input.addEventListener('blur', reset);
-
         window.addEventListener('pointerup', reset);
         window.addEventListener('pointercancel', reset);
-
         updateRange(input, output);
     }
 
-    // Inicializa os controles de direção e aceleração
-    bindRange('steering', 'steeringValue');
-    bindRange('reverse', 'reverseValue');
-    bindRange('throttle', 'throttleValue');
+    function setSteeringMode(mode) {
+        steeringMode = mode;
+        const isTilt = mode === 'tilt';
+        elements.manualMode.setAttribute('aria-pressed', String(!isTilt));
+        elements.tiltMode.setAttribute('aria-pressed', String(isTilt));
+        elements.steering.disabled = isTilt;
+        elements.calibrateTilt.hidden = !isTilt;
 
-    // Atualiza o estado visual dos modos de tração
-    function renderDrives() {
-
-        tractionOptions.forEach((option) => {
-            option.setAttribute(
-                'aria-pressed',
-                String(activeDrives.has(option))
-            );
-        });
+        if (!isTilt) {
+            elements.steering.value = '0';
+            elements.steeringValue.textContent = '0%';
+            currentSteering = 0;
+            elements.tiltStatus.textContent = 'Direção manual ativa';
+        } else {
+            currentSteering = 0;
+            elements.steering.value = '0';
+            elements.steeringValue.textContent = '0%';
+            elements.tiltStatus.textContent = orientationAvailable
+                ? 'Incline o celular para esterçar'
+                : 'Aguardando sensor de orientação';
+        }
+        sendControl();
     }
 
-    // Permite selecionar um modo de tração por vez
+    async function enableTiltControl() {
+        if (!('DeviceOrientationEvent' in window)) {
+            elements.tiltStatus.textContent = 'Sensor de orientação indisponível';
+            return;
+        }
+
+        try {
+            if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                const permission = await DeviceOrientationEvent.requestPermission();
+                if (permission !== 'granted') {
+                    elements.tiltStatus.textContent = 'Permissão do sensor negada';
+                    return;
+                }
+            }
+
+            window.addEventListener('deviceorientation', handleOrientation, true);
+            setSteeringMode('tilt');
+            elements.tiltStatus.textContent = window.isSecureContext
+                ? 'Incline o celular para esterçar'
+                : 'Sensor solicitado; navegador pode exigir HTTPS';
+        } catch (error) {
+            elements.tiltStatus.textContent = 'Não foi possível ativar o sensor';
+            console.error('Device orientation permission error:', error);
+        }
+    }
+
+    function handleOrientation(event) {
+        if (event.gamma === null || !Number.isFinite(event.gamma)) return;
+        latestGamma = event.gamma;
+        lastOrientationAt = Date.now();
+        orientationAvailable = true;
+
+        if (steeringMode !== 'tilt') return;
+
+        const deadZone = 2.5;
+        const tilt = latestGamma - gammaCenter;
+        const correctedTilt = Math.abs(tilt) < deadZone
+            ? 0
+            : Math.sign(tilt) * (Math.abs(tilt) - deadZone);
+        currentSteering = Math.round(Math.max(-100, Math.min(100, correctedTilt / 22.5 * 100)));
+        elements.steering.value = String(currentSteering);
+        elements.steeringValue.textContent = `${currentSteering}%`;
+        elements.tiltStatus.textContent = `Inclinação: ${Math.round(tilt)}°`;
+    }
+
+    let steeringPressed = false;
+    const resetManualSteering = () => {
+        if (!steeringPressed || steeringMode !== 'manual') return;
+        steeringPressed = false;
+        elements.steering.value = '0';
+        currentSteering = 0;
+        updateRange(elements.steering, elements.steeringValue);
+        sendControl();
+    };
+
+    elements.steering.addEventListener('input', () => {
+        if (steeringMode !== 'manual') return;
+        currentSteering = Number(elements.steering.value);
+        updateRange(elements.steering, elements.steeringValue);
+        sendControl();
+    });
+    elements.steering.addEventListener('pointerdown', () => { steeringPressed = true; });
+    elements.steering.addEventListener('keydown', (event) => {
+        if (event.key.startsWith('Arrow') || event.key === ' ') steeringPressed = true;
+    });
+    elements.steering.addEventListener('keyup', resetManualSteering);
+    elements.steering.addEventListener('blur', resetManualSteering);
+    window.addEventListener('pointerup', resetManualSteering);
+    window.addEventListener('pointercancel', resetManualSteering);
+
+    elements.manualMode.addEventListener('click', () => setSteeringMode('manual'));
+    elements.tiltMode.addEventListener('click', enableTiltControl);
+    elements.calibrateTilt.addEventListener('click', () => {
+        if (latestGamma !== null) {
+            gammaCenter = latestGamma;
+            currentSteering = 0;
+            elements.steering.value = '0';
+            elements.steeringValue.textContent = '0%';
+            sendControl();
+            elements.tiltStatus.textContent = 'Centro calibrado';
+        } else {
+            elements.tiltStatus.textContent = 'Aguardando leitura do sensor';
+        }
+    });
+
+    bindDriveRange(elements.throttle, elements.throttleValue);
+    bindDriveRange(elements.reverse, elements.reverseValue);
+
     tractionOptions.forEach((option) => {
-
         option.addEventListener('click', () => {
-
-            activeDrives.clear();
-            activeDrives.add(option);
-
-            renderDrives();
+            tractionOptions.forEach((item) => item.setAttribute('aria-pressed', String(item === option)));
             sendControl();
         });
     });
 
-    // Alterna o estado dos faróis
-    lightsToggle.addEventListener('click', () => {
-
-        lightsToggle.setAttribute(
-            'aria-pressed',
-            String(
-                lightsToggle.getAttribute('aria-pressed') !== 'true'
-            )
-        );
-
+    elements.lightsToggle.addEventListener('click', () => {
+        manualLightsRequest = !manualLightsRequest;
         sendControl();
+        if (lastStatus) renderLightingStatus(lastStatus);
     });
 
-    // Zera todos os controles de movimento
-    function releaseAll() {
+    elements.emergencyStop.addEventListener('click', sendEmergencyStop);
 
-        document
-            .querySelectorAll('.vertical-range, .horizontal-range')
-            .forEach((input) => {
-
-                if (input.value !== '0') {
-                    input.value = '0';
-
-                    input.dispatchEvent(
-                        new Event('input', { bubbles: true })
-                    );
-                }
-            });
+    function releaseDriveControls() {
+        elements.throttle.value = '0';
+        elements.reverse.value = '0';
+        updateRange(elements.throttle, elements.throttleValue);
+        updateRange(elements.reverse, elements.reverseValue);
+        currentSteering = 0;
+        elements.steering.value = '0';
+        elements.steeringValue.textContent = '0%';
+        sendControl();
     }
 
-    // Interrompe os controles quando a janela perde o foco
-    window.addEventListener('blur', releaseAll);
-
-    // Interrompe os controles quando a página fica oculta
+    window.addEventListener('blur', releaseDriveControls);
     document.addEventListener('visibilitychange', () => {
-
-        if (document.hidden) {
-
-            releaseAll();
-        }
+        if (document.hidden) releaseDriveControls();
     });
-
-    // Gerenciamento da instalação do PWA
-    let installPrompt = null;
-
-    const installButton = document.querySelector('#installButton');
 
     window.addEventListener('beforeinstallprompt', (event) => {
-
         event.preventDefault();
-
         installPrompt = event;
-        installButton.hidden = false;
+        elements.installButton.hidden = false;
     });
 
-    // Solicita a instalação quando o usuário clica no botão
-    installButton.addEventListener('click', async () => {
-
+    elements.installButton.addEventListener('click', async () => {
         if (!installPrompt) return;
-
         installPrompt.prompt();
-
         await installPrompt.userChoice;
-
         installPrompt = null;
-        installButton.hidden = true;
+        elements.installButton.hidden = true;
     });
 
-    // Oculta o botão após a instalação do aplicativo
     window.addEventListener('appinstalled', () => {
-
-        installButton.hidden = true;
+        elements.installButton.hidden = true;
         installPrompt = null;
     });
 
-    // Registra o Service Worker do PWA
-    if ('serviceWorker' in navigator) {
-
+    if ('serviceWorker' in navigator && window.isSecureContext) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker
-                .register('./service-worker.js')
-                .catch(() => { });
+            navigator.serviceWorker.register('./service-worker.js').catch(console.error);
         });
     }
+
+    connect();
+    setInterval(sendControl, 100);
 })();

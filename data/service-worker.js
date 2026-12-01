@@ -1,14 +1,14 @@
-const CACHE_NAME = 'motrix-shell-v5';
+const CACHE_NAME = 'motrix-shell-v7';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css',
   './main.js',
   './manifest.webmanifest',
-  './images/motrix.png',
-  './images/favicon02.png',
-  './images/motrix-192.png',
-  './images/motrix-512.png'
+  './images/logo-motrix.png',
+  './images/favicon-motrix-32.png',
+  './images/icon-motrix-192.png',
+  './images/icon-motrix-512.png'
 ];
 
 self.addEventListener('install', (event) => {

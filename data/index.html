@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="Painel de controle do carrinho Motrix.">
-  <link rel="apple-touch-icon" href="./images/motrix-192.png">
+  <link rel="apple-touch-icon" href="./images/icon-motrix-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
-  <link rel="icon" href="./images/favicon02.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./images/favicon-motrix-32.png">
   <title>Motrix — Controle</title>
 
 </head>
@@ -23,7 +23,7 @@
 
     <header class="topbar">
 
-      <a class="brand" href="#inicio" aria-label="Motrix"><img src="./images/motrix.png" alt="Motrix"></a>
+      <a class="brand" href="#inicio" aria-label="Motrix"><img src="./images/logo-motrix.png" alt="Motrix"></a>
       <div class="session-label"><span aria-hidden="true"></span> PAINEL DE PILOTAGEM</div>
       <div class="topbar-actions">
 
@@ -63,14 +63,22 @@
           
           </div>
 
-          <p class="control-hint">Deslize para virar</p>
+          <div class="steering-mode" role="group" aria-label="Modo de direção">
+            <button class="mode-option" id="manualSteeringMode" type="button" aria-pressed="true">Manual</button>
+            <button class="mode-option" id="tiltSteeringMode" type="button" aria-pressed="false">Inclinação</button>
+          </div>
+          <div class="tilt-actions">
+            <button class="calibrate-button" id="calibrateTilt" type="button" hidden>Calibrar centro</button>
+            <span id="tiltStatus" role="status">Direção manual ativa</span>
+          </div>
+          <p class="control-hint">Deslize para virar ou utilize a inclinação do celular</p>
 
         </section>
 
         <section class="vehicle-panel" aria-label="Identidade Motrix">
 
           <span class="vehicle-label">MOTRIX <b>01</b></span>
-          <img class="vehicle-logo" src="./images/motrix.png" alt="Logo Motrix">
+          <img class="vehicle-logo" src="./images/logo-motrix.png" alt="Logo Motrix">
           <span class="vehicle-status"><i aria-hidden="true"></i> SISTEMA LOCAL</span>
         
         </section>
@@ -125,9 +133,14 @@
 
         </section>
 
-        <button class="lights-control" id="lightsToggle" type="button" aria-pressed="false"><span class="light-icon" aria-hidden="true">◉</span><span class="lights-name">Faróis</span><span class="hold-label">LIGAR / DESLIGAR</span></button>
+        <button class="lights-control" id="lightsToggle" type="button" aria-pressed="false">
+          <span class="light-icon" aria-hidden="true">◉</span>
+          <span class="lights-name">Faróis</span>
+          <span class="hold-label" id="lightsStatus">CONTROLE MANUAL</span>
+        </button>
       
       </footer>
+      <button class="emergency-stop" id="emergencyStop" type="button">PARADA DE EMERGÊNCIA</button>
 
     </section>
     

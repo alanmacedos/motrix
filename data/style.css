@@ -489,3 +489,26 @@ body {
     display: none;
   }
 }
+
+.steering-mode { display:flex; gap:6px; margin-top:8px; }
+.mode-option, .calibrate-button {
+  min-height:30px; padding:5px 10px; border:1px solid #383b3d;
+  border-radius:4px; background:#1e2022; color:#b4b6b5; font-size:9px;
+}
+.mode-option[aria-pressed="true"] { border-color:#cf5427; background:#321f17; color:#fff0e8; }
+.tilt-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:24px; margin-top:5px; }
+#tiltStatus { color:#85898c; font:8px var(--mono); }
+.calibrate-button[hidden] { display:none; }
+.emergency-stop {
+  width:100%; min-height:38px; margin-top:9px; border:1px solid #8e3027;
+  border-radius:4px; background:#401b19; color:#ffd9d4; font:600 10px var(--mono);
+  letter-spacing:.08em; cursor:pointer;
+}
+.emergency-stop:active { background:#74251f; }
+.lights-control.auto-on { border-color:#a9782b; background:#332817; }
+@media (max-width:760px) {
+  .steering-mode { margin-top:5px; }
+  .mode-option, .calibrate-button { min-height:27px; }
+  .tilt-actions { min-height:20px; margin-top:2px; }
+  .emergency-stop { min-height:34px; margin-top:7px; }
+}

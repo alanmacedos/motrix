@@ -1,40 +1,44 @@
-# Motrix motor controller configuration
+# Motrix — configuração de motores e direção
 
-## Hardware mapping
+## Propulsão
 
-The firmware expects two DRV8833 boards, with one board assigned to each axle.
+O firmware utiliza dois módulos DRV8833, um por eixo. Cada módulo controla os motores esquerdo e direito do respectivo eixo.
 
-| Driver | Motor | DRV8833 inputs | ESP32 GPIO |
+| Driver | Motor | Entradas DRV8833 | GPIO ESP32 |
 |---|---|---|---|
-| Front | Left | IN1 / IN2 | 26 / 27 |
-| Front | Right | IN3 / IN4 | 14 / 25 |
-| Rear | Left | IN1 / IN2 | 16 / 17 |
-| Rear | Right | IN3 / IN4 | 18 / 19 |
-| Front | SLEEP | SLEEP | 33 |
-| Rear | SLEEP | SLEEP | 32 |
+| Dianteiro | Dianteiro esquerdo | IN1 / IN2 | 26 / 27 |
+| Dianteiro | Dianteiro direito | IN3 / IN4 | 14 / 25 |
+| Traseiro | Traseiro esquerdo | IN1 / IN2 | 16 / 17 |
+| Traseiro | Traseiro direito | IN3 / IN4 | 18 / 19 |
+| Dianteiro | SLEEP | SLEEP | 33 |
+| Traseiro | SLEEP | SLEEP | 32 |
 
-Connect each driver's logic ground to ESP32 ground. The motor supply and logic supply must follow the DRV8833 board's electrical requirements. Do not power the motors from an ESP32 GPIO.
+Os oito sinais de entrada utilizam PWM de 20 kHz e resolução de 8 bits, pela API LEDC do Arduino-ESP32 3.x. Cada motor recebe o mesmo comando de propulsão; a direção é feita mecanicamente pelo servo dianteiro, não por mistura diferencial dos motores.
 
-## Traction modes
+## Modos de tração
 
-- `4x4`: front and rear drivers enabled; all four motors receive the same left/right side commands.
-- `fwd`: only the front driver is enabled; the rear driver is put to sleep.
-- `rwd`: only the rear driver is enabled; the front driver is put to sleep.
+- `4x4`: os dois drivers ficam disponíveis e os quatro motores recebem o comando.
+- `fwd`: somente o driver dianteiro é habilitado.
+- `rwd`: somente o driver traseiro é habilitado.
 
-Steering uses differential mixing: left speed = drive + steering, right speed = drive - steering. The result is normalized to the -100..100 range. Positive steering means right; negative steering means left. Steering with zero throttle can pivot the vehicle in place.
+A aceleração e a ré são combinadas como `throttle - reverse`. Se ambos os controles estiverem ativos, prevalece a diferença entre eles. Os comandos são limitados a -100..100.
 
-Forward and reverse sliders are combined as `throttle - reverse`. If both are nonzero, the larger value determines the resulting direction.
+## Servo de direção MG90S
 
-## PWM and safety
+| Sinal | GPIO |
+|---|---:|
+| PWM do MG90S | 23 |
 
-Each of the eight motor inputs is attached independently using the Arduino-ESP32 3.x `ledcAttach()` API at 20 kHz and 8-bit resolution. The PWM duty is written using the GPIO number with `ledcWrite()`.
+O firmware define o centro em 90° e os limites iniciais em 45° e 135° (90° de curso total). O PWM opera a 50 Hz. A faixa de pulso inicial é conservadora, de 1000 a 2000 µs, correspondendo a 0°–180° na escala lógica do firmware.
 
-Both SLEEP pins are held LOW during initialization. Drivers are enabled only when the selected traction mode requires movement. A WebSocket disconnect or a 500 ms command timeout stops all four motors and puts both drivers to sleep.
+Alimente o servo por uma fonte regulada externa dimensionada para o servo. Una o GND da fonte ao GND do ESP32. Não alimente o MG90S pelo pino 3V3 do ESP32. Os limites angulares e a centralização precisam ser validados mecanicamente antes de colocar as rodas no chão.
 
-## Motor direction calibration
+## Segurança dos motores
 
-The four `*_INVERTED` constants in `src/MotorController.cpp` default to `false`. With the vehicle raised so the wheels cannot touch the ground, test at low speed. If an individual wheel turns opposite to the intended forward direction, change only that motor's corresponding constant to `true` and upload again.
+- Os dois pinos SLEEP iniciam em LOW.
+- Os drivers só são habilitados quando o modo de tração selecionado requer movimento.
+- Desconexão WebSocket, comando de parada ou timeout interrompem a propulsão e colocam os drivers em SLEEP.
+- O timeout de comandos é de 500 ms.
+- As constantes `*_INVERTED` em `src/MotorController.cpp` permitem corrigir individualmente o sentido de cada motor.
 
-## Build status
-
-The source was reviewed against the Arduino-ESP32 3.x LEDC API, but a PlatformIO build was not run in this environment. Compile with the project's configured PlatformIO environment before connecting the motors.
+Faça a primeira verificação com o veículo suspenso e velocidade baixa. Nunca altere a fiação com a alimentação conectada.
