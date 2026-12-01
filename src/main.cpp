@@ -3,6 +3,8 @@
 #include <WebSocketsServer.h>
 #include <LittleFS.h>
 #include <ArduinoJson.h>
+#include <cstring>
+
 #include "ControlState.h"
 #include "MotorController.h"
 
@@ -14,24 +16,25 @@ const char *ssid = "MOTRIX_RC01";
 const char *password = "motrix123";
 
 // --------------------------------------------------
-// SERVERS
+// SERVERS AND MOTOR CONTROLLER
 // --------------------------------------------------
 
 WebServer server(80);
 WebSocketsServer webSocket(81);
+MotorController motorController;
 
 // --------------------------------------------------
 // FAILSAFE
 // --------------------------------------------------
 
 unsigned long lastCommandTime = 0;
-const unsigned long COMMAND_TIMEOUT = 500;
+constexpr unsigned long COMMAND_TIMEOUT = 500;
 
 bool hasReceivedCommand = false;
 bool timeoutActive = false;
 
 // --------------------------------------------------
-// LAST CONTROL STATE
+// LAST CONTROL STATE (SERIAL LOGGING)
 // --------------------------------------------------
 
 ControlState lastControl;
@@ -42,7 +45,7 @@ bool hasPreviousControl = false;
 // --------------------------------------------------
 
 void webSocketEvent(
-    byte num,
+    byte clientNumber,
     WStype_t type,
     uint8_t *payload,
     size_t length)
@@ -50,27 +53,32 @@ void webSocketEvent(
     switch (type)
     {
     case WStype_DISCONNECTED:
-
-        Serial.printf("Cliente %u desconectado\n", num);
+        Serial.printf("Client %u disconnected\n", clientNumber);
+        motorController.stop();
+        hasReceivedCommand = false;
+        timeoutActive = true;
+        hasPreviousControl = false;
         break;
 
     case WStype_CONNECTED:
-
-        Serial.printf("Cliente %u conectado\n", num);
+        Serial.printf("Client %u connected\n", clientNumber);
+        motorController.stop();
+        hasReceivedCommand = false;
+        timeoutActive = false;
         break;
 
     case WStype_TEXT:
     {
         JsonDocument doc;
 
-        DeserializationError error = deserializeJson(
+        const DeserializationError error = deserializeJson(
             doc,
             payload,
             length);
 
         if (error)
         {
-            Serial.print("Erro ao interpretar JSON: ");
+            Serial.print("JSON parsing error: ");
             Serial.println(error.c_str());
             break;
         }
@@ -79,11 +87,10 @@ void webSocketEvent(
 
         if (strcmp(messageType, "control") != 0)
         {
-            Serial.println("Tipo de mensagem desconhecido!");
+            Serial.println("Unknown message type.");
             break;
         }
 
-        // Validate fields
         if (
             !doc["steering"].is<int>() ||
             !doc["throttle"].is<int>() ||
@@ -91,44 +98,53 @@ void webSocketEvent(
             !doc["traction"].is<const char *>() ||
             !doc["lights"].is<bool>())
         {
-            Serial.println("Campos ausentes ou invalidos!");
+            Serial.println("Missing or invalid control fields.");
             break;
         }
 
-        // Read commands
-        int steering = doc["steering"];
-        int throttle = doc["throttle"];
-        int reverse = doc["reverse"];
-        const char *traction = doc["traction"];
-        bool lights = doc["lights"];
+        const int steering = doc["steering"].as<int>();
+        const int throttle = doc["throttle"].as<int>();
+        const int reverse = doc["reverse"].as<int>();
+        const char *traction = doc["traction"].as<const char *>();
+        const bool lights = doc["lights"].as<bool>();
 
-        // Validate limits
         if (
             steering < -100 || steering > 100 ||
             throttle < 0 || throttle > 100 ||
             reverse < 0 || reverse > 100)
         {
-            Serial.println("Valores fora dos limites!");
+            Serial.println("Control values out of range.");
             break;
         }
 
-        // Validate traction
         if (
             strcmp(traction, "4x4") != 0 &&
             strcmp(traction, "fwd") != 0 &&
             strcmp(traction, "rwd") != 0)
         {
-            Serial.println("Modo de tracao invalido!");
+            Serial.println("Invalid traction mode.");
             break;
         }
 
-        // Update communication timer
+        ControlState currentControl;
+        currentControl.steering = steering;
+        currentControl.throttle = throttle;
+        currentControl.reverse = reverse;
+        currentControl.lights = lights;
+        strncpy(
+            currentControl.traction,
+            traction,
+            sizeof(currentControl.traction) - 1);
+        currentControl.traction[sizeof(currentControl.traction) - 1] = '\0';
+
+        // Apply every valid command to the motor controller.
+        motorController.update(currentControl);
+
         lastCommandTime = millis();
         hasReceivedCommand = true;
         timeoutActive = false;
 
-        // Check whether the control state changed
-        bool controlChanged =
+        const bool controlChanged =
             !hasPreviousControl ||
             steering != lastControl.steering ||
             throttle != lastControl.throttle ||
@@ -136,37 +152,17 @@ void webSocketEvent(
             strcmp(traction, lastControl.traction) != 0 ||
             lights != lastControl.lights;
 
-        // Print only when a value changes
         if (controlChanged)
         {
             Serial.println("\n========== MOTRIX CONTROL ==========");
-
-            Serial.printf("Direção: %d\n", steering);
-            Serial.printf("Aceleração: %d\n", throttle);
-            Serial.printf("Ré: %d\n", reverse);
-            Serial.printf("Tração: %s\n", traction);
-
-            Serial.printf(
-                "Faróis: %s\n",
-                lights ? "Ligados" : "Desligados");
-
+            Serial.printf("Steering: %d\n", steering);
+            Serial.printf("Throttle: %d\n", throttle);
+            Serial.printf("Reverse: %d\n", reverse);
+            Serial.printf("Traction: %s\n", traction);
+            Serial.printf("Lights: %s\n", lights ? "ON" : "OFF");
             Serial.println("====================================\n");
 
-            // Save current state
-            lastControl.steering = steering;
-            lastControl.throttle = throttle;
-            lastControl.reverse = reverse;
-
-            strncpy(
-                lastControl.traction,
-                traction,
-                sizeof(lastControl.traction) - 1);
-
-            lastControl.traction[
-                sizeof(lastControl.traction) - 1] = '\0';
-
-            lastControl.lights = lights;
-
+            lastControl = currentControl;
             hasPreviousControl = true;
         }
 
@@ -186,18 +182,25 @@ void setup()
 {
     Serial.begin(9600);
 
-    // Initialize LittleFS
+    if (!motorController.begin())
+    {
+        Serial.println("Fatal error: motor controller initialization failed.");
+        while (true)
+        {
+            delay(1000);
+        }
+    }
+
     if (!LittleFS.begin(true))
     {
-        Serial.println("Erro ao inicializar LittleFS!");
+        Serial.println("LittleFS initialization failed.");
+        motorController.stop();
         return;
     }
 
-    Serial.println("LittleFS inicializado com sucesso!");
+    Serial.println("LittleFS initialized.");
 
-    // Configure Access Point
     WiFi.mode(WIFI_AP);
-
     WiFi.softAPConfig(
         IPAddress(192, 168, 4, 1),
         IPAddress(192, 168, 4, 1),
@@ -205,18 +208,16 @@ void setup()
 
     if (!WiFi.softAP(ssid, password))
     {
-        Serial.println("Erro ao iniciar Access Point!");
+        Serial.println("Failed to start access point.");
+        motorController.stop();
         return;
     }
 
-    Serial.println("Access Point iniciado!");
-    Serial.print("Rede: ");
+    Serial.println("Access point started.");
+    Serial.print("Network: ");
     Serial.println(ssid);
-
-    Serial.print("IP do Motrix: ");
+    Serial.print("Motrix IP: ");
     Serial.println(WiFi.softAPIP());
-
-    // HTTP SERVER
 
     server.on("/", HTTP_GET, []()
     {
@@ -224,11 +225,7 @@ void setup()
 
         if (!file)
         {
-            server.send(
-                404,
-                "text/plain",
-                "index.html nao encontrado");
-
+            server.send(404, "text/plain", "index.html not found");
             return;
         }
 
@@ -237,17 +234,12 @@ void setup()
     });
 
     server.serveStatic("/", LittleFS, "/");
-
     server.begin();
-
-    Serial.println("Servidor HTTP iniciado!");
-
-    // WEBSOCKET SERVER
+    Serial.println("HTTP server started.");
 
     webSocket.begin();
     webSocket.onEvent(webSocketEvent);
-
-    Serial.println("Servidor WebSocket iniciado!");
+    Serial.println("WebSocket server started.");
 }
 
 // --------------------------------------------------
@@ -259,14 +251,13 @@ void loop()
     server.handleClient();
     webSocket.loop();
 
-    // Failsafe
     if (
         hasReceivedCommand &&
         millis() - lastCommandTime > COMMAND_TIMEOUT &&
         !timeoutActive)
     {
         timeoutActive = true;
-
-        Serial.println("Connection timeout!");
+        motorController.stop();
+        Serial.println("Connection timeout: motors stopped.");
     }
 }

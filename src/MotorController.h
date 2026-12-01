@@ -7,12 +7,17 @@
 class MotorController
 {
 public:
-    void begin();
+    bool begin();
     void update(const ControlState &control);
     void stop();
 
 private:
     bool initialized = false;
+    bool frontDriverEnabled = false;
+    bool rearDriverEnabled = false;
+
+    void setDriverEnabled(uint8_t sleepPin, bool enabled, bool &currentState);
+    void writeMotor(uint8_t inputA, uint8_t inputB, int speed, bool inverted);
 };
 
 #endif

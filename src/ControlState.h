@@ -3,10 +3,10 @@
 
 struct ControlState
 {
-    int steering = 0;
-    int throttle = 0;
-    int reverse = 0;
-    char traction[4] = "";
+    int steering = 0; // -100: left, 100: right
+    int throttle = 0; // 0 to 100
+    int reverse = 0;  // 0 to 100
+    char traction[4] = "rwd";
     bool lights = false;
 };
 
