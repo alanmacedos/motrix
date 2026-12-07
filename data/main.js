@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
     'use strict';
 
     const elements = {
@@ -32,6 +32,9 @@
     let gammaCenter = 0;
     let orientationAvailable = false;
     let lastStatus = null;
+    let lastLoggedSteering = null;
+    let lastAcknowledgedSteering = null;
+    let lastServoStatusKey = null;
 
     function setConnection(connected) {
         elements.connectionStatus.textContent = connected ? 'Conectado' : 'Desconectado';
@@ -51,14 +54,25 @@
         }
         if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
-        socket.send(JSON.stringify({
+        const command = {
             type: 'control',
             steering: currentSteering,
             throttle: Number(elements.throttle.value),
             reverse: Number(elements.reverse.value),
             traction: selectedTraction(),
             lights: manualLightsRequest
-        }));
+        };
+
+        socket.send(JSON.stringify(command));
+        if (command.steering !== lastLoggedSteering) {
+            console.info('[MOTRIX][TX] Steering command sent:', {
+                steeringPercent: command.steering,
+                throttle: command.throttle,
+                reverse: command.reverse,
+                traction: command.traction
+            });
+            lastLoggedSteering = command.steering;
+        }
     }
 
     function sendEmergencyStop() {
@@ -81,17 +95,22 @@
         socket = new WebSocket(`ws://${host}:81`);
 
         socket.onopen = () => {
+            console.info('[MOTRIX][WS] Connected to', socket.url);
             setConnection(true);
             sendControl();
         };
 
-        socket.onclose = () => {
+        socket.onclose = (event) => {
+            console.warn('[MOTRIX][WS] Connection closed:', {
+                code: event.code, reason: event.reason, clean: event.wasClean
+            });
             setConnection(false);
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(connect, 1500);
         };
 
-        socket.onerror = () => {
+        socket.onerror = (error) => {
+            console.error('[MOTRIX][WS] Connection error:', error);
             setConnection(false);
             socket.close();
         };
@@ -102,11 +121,32 @@
                 if (response.type === 'status') {
                     lastStatus = response;
                     renderLightingStatus(response);
-                } else if (response.type === 'ack' && response.message !== 'Control applied') {
-                    console.warn('Motrix:', response.message);
+                    if (typeof response.servoPulseUs === 'number') {
+                        const statusKey = [
+                            response.steering, response.servoInitialized,
+                            response.servoAngle, response.servoPulseUs
+                        ].join(':');
+                        if (statusKey !== lastServoStatusKey) {
+                            console.debug('[MOTRIX][RX] Servo status:', {
+                                steeringPercent: response.steering,
+                                initialized: response.servoInitialized,
+                                angleDegrees: response.servoAngle,
+                                pulseMicroseconds: response.servoPulseUs
+                            });
+                            lastServoStatusKey = statusKey;
+                        }
+                    }
+                } else if (response.type === 'ack') {
+                    if (response.message === 'Control applied' &&
+                        response.steering !== lastAcknowledgedSteering) {
+                        console.info('[MOTRIX][RX] Control acknowledged:', response);
+                        lastAcknowledgedSteering = response.steering;
+                    } else if (response.message !== 'Control applied') {
+                        console.warn('[MOTRIX][RX] Motrix rejected command:', response);
+                    }
                 }
             } catch (error) {
-                console.error('Invalid response from Motrix:', error);
+                console.error('[MOTRIX][RX] Invalid response from Motrix:', error, event.data);
             }
         };
     }

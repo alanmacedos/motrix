@@ -28,7 +28,7 @@ Todos os GPIOs indicados para os novos componentes estavam livres no mapeamento 
 - Alimentação positiva: fonte regulada externa compatível com o servo.
 - GND: referência comum entre fonte e ESP32.
 - Não alimentar o servo pelo pino 3V3 do ESP32.
-- O firmware inicia no centro lógico de 90° e limita a direção a 45°–135°.
+- O firmware inicia no centro lógico de 90° (pulso de aproximadamente 1.500 µs) e limita a direção a 45°–135° (pulsos aproximados de 1.250–1.750 µs).
 
 A fonte deve suportar os picos de corrente do servo sem provocar queda de tensão ou reinicialização do ESP32. A tensão exata deve respeitar a especificação do MG90S utilizado.
 

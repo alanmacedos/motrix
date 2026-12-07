@@ -35,6 +35,7 @@ namespace
     uint32_t lastStatusTime = 0;
     bool hasReceivedCommand = false;
     bool timeoutActive = true;
+    int lastLoggedSteering = 999;
 
     void sendStatus(uint8_t clientNumber)
     {
@@ -46,6 +47,9 @@ namespace
         response["ldr"] = lightingController.getRawReading();
         response["steering"] = currentControl.steering;
         response["traction"] = currentControl.traction;
+        response["servoInitialized"] = servoController.isInitialized();
+        response["servoAngle"] = servoController.getLastAngle();
+        response["servoPulseUs"] = servoController.getLastPulseUs();
 
         String payload;
         serializeJson(response, payload);
@@ -60,6 +64,10 @@ namespace
         JsonDocument response;
         response["type"] = "ack";
         response["message"] = message;
+        response["steering"] = currentControl.steering;
+        response["servoInitialized"] = servoController.isInitialized();
+        response["servoAngle"] = servoController.getLastAngle();
+        response["servoPulseUs"] = servoController.getLastPulseUs();
         String payload;
         serializeJson(response, payload);
         webSocket.sendTXT(clientNumber, payload);
@@ -82,7 +90,7 @@ namespace
         switch (type)
         {
         case WStype_DISCONNECTED:
-            Serial.printf("WebSocket client %u disconnected\n", clientNumber);
+            Serial.printf("[WS] Client %u disconnected; centering steering\n", clientNumber);
             motorController.stop();
             servoController.center();
             hasReceivedCommand = false;
@@ -93,7 +101,7 @@ namespace
             break;
 
         case WStype_CONNECTED:
-            Serial.printf("WebSocket client %u connected\n", clientNumber);
+            Serial.printf("[WS] Client %u connected\n", clientNumber);
             motorController.stop();
             sendStatus(clientNumber);
             break;
@@ -116,6 +124,7 @@ namespace
                 currentControl.steering = 0;
                 motorController.stop();
                 servoController.center();
+                Serial.println("[CONTROL] Emergency stop received; steering centered.");
                 hasReceivedCommand = false;
                 timeoutActive = true;
                 sendAck(clientNumber, "Emergency stop applied");
@@ -168,6 +177,16 @@ namespace
             motorController.update(currentControl);
             servoController.setSteering(currentControl.steering);
 
+            if (currentControl.steering != lastLoggedSteering)
+            {
+                Serial.printf("[CONTROL] steering=%d%% -> servo angle=%d deg, pulse=%u us, initialized=%s\n",
+                              currentControl.steering,
+                              servoController.getLastAngle(),
+                              servoController.getLastPulseUs(),
+                              servoController.isInitialized() ? "yes" : "no");
+                lastLoggedSteering = currentControl.steering;
+            }
+
             lastCommandTime = millis();
             hasReceivedCommand = true;
             timeoutActive = false;
@@ -186,7 +205,8 @@ namespace
 void setup()
 {
     Serial.begin(9600);
-    delay(100);
+    delay(300);
+    Serial.println("\n[MOTRIX] Booting firmware...");
 
     if (!motorController.begin())
     {
@@ -264,7 +284,7 @@ void loop()
         currentControl.steering = 0;
         motorController.stop();
         servoController.center();
-        Serial.println("Command timeout: propulsion stopped and steering centered.");
+        Serial.println("[SAFETY] Command timeout: propulsion stopped and steering centered.");
     }
 
     if (millis() - lastStatusTime >= STATUS_INTERVAL_MS)

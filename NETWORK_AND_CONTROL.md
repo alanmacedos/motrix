@@ -36,7 +36,7 @@ Comando `control`:
 
 Comando `stop` interrompe a propulsão e centraliza o servo.
 
-O firmware envia respostas `ack` e mensagens periódicas `status`, que incluem o estado dos faróis, a detecção de escuro, a leitura ADC do LDR e o modo de tração.
+O firmware envia respostas `ack` e mensagens periódicas `status`, que incluem o estado dos faróis, a detecção de escuro, a leitura ADC do LDR e o modo de tração. Para diagnóstico da direção, também informa `servoInitialized`, `servoAngle` e `servoPulseUs`, que representam a inicialização do PWM, o ângulo lógico calculado e a largura de pulso calculada.
 
 ## Segurança de comunicação e orientação do celular
 
@@ -47,3 +47,7 @@ O controle por inclinação usa a API `DeviceOrientationEvent` do navegador, com
 ## PWA
 
 O manifesto e o Service Worker armazenam os arquivos estáticos da interface. A instalação e o Service Worker dependem das regras de segurança do navegador; o modo HTTP local pode limitar esses recursos. O controle WebSocket é local e não depende da instalação PWA.
+
+## Logs de diagnóstico
+
+O Monitor Serial opera a 115200 baud. No navegador, abrir as ferramentas de desenvolvedor (F12) e consultar a aba Console. Os prefixos `[MOTRIX][TX]` e `[MOTRIX][RX]` identificam comandos enviados e respostas recebidas.
