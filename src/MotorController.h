@@ -13,11 +13,10 @@ public:
 
 private:
     bool initialized = false;
-    bool frontDriverEnabled = false;
-    bool rearDriverEnabled = false;
+    bool driverEnabled = false;
 
-    void setDriverEnabled(uint8_t sleepPin, bool enabled, bool &currentState);
-    void writeMotor(uint8_t pinA, uint8_t pinB, int speed, bool inverted);
+    void setDriverEnabled(bool enabled);
+    void writeAxle(uint8_t input1Pin, uint8_t input2Pin, int speed, bool inverted);
 };
 
 #endif

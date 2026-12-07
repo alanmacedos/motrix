@@ -44,6 +44,8 @@ A frequência é 50 Hz (período de 20 ms). A faixa foi limitada a 45°–135° 
 
 Os logs confirmam o que o firmware calculou e recebeu; eles não substituem a medição elétrica do sinal nem comprovam a corrente/tensão efetiva no conector do servo.
 
-## Observação sobre a propulsão
+## Relação entre direção e propulsão
 
-O `MotorController` também recebe o valor de `steering` e o utiliza no cálculo diferencial das velocidades esquerda/direita, ao mesmo tempo em que `ServoController` esterça mecanicamente as rodas. Isso significa que o comando de direção influencia os motores e o servo simultaneamente. Mantive esse comportamento nesta revisão para não alterar a dinâmica de propulsão sem sua confirmação; vale decidir se essa mistura diferencial é intencional no Motrix.
+Na arquitetura atual, o comando `steering` atua exclusivamente no `ServoController`, que realiza o esterçamento mecânico. Ele não altera a velocidade dos motores.
+
+O `MotorController` utiliza apenas aceleração, ré e modo de tração. Como os dois motores de cada eixo estão ligados em paralelo a uma única ponte H, os motores esquerdo e direito daquele eixo recebem o mesmo sentido e duty cycle. Não há mistura diferencial entre os lados.

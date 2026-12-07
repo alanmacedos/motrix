@@ -4,23 +4,19 @@
 #include <Arduino.h>
 
 // Arduino-ESP32 3.x addresses LEDC by GPIO. Arduino-ESP32 2.x
-// addresses LEDC by channel, so this project assigns a stable channel
-// to every PWM output used by the Motrix firmware.
+// addresses LEDC by channel, so this project assigns stable channels to
+// the four motor-driver inputs and the steering servo.
 namespace MotrixPwm
 {
     inline int channelForPin(uint8_t pin)
     {
         switch (pin)
         {
-        case 26: return 0;
-        case 27: return 1;
-        case 14: return 2;
-        case 25: return 3;
-        case 16: return 4;
-        case 17: return 5;
-        case 18: return 6;
-        case 19: return 7;
-        case 23: return 8;
+        case 26: return 0; // DRV8833 AIN1 - front axle
+        case 27: return 1; // DRV8833 AIN2 - front axle
+        case 16: return 2; // DRV8833 BIN1 - rear axle
+        case 17: return 3; // DRV8833 BIN2 - rear axle
+        case 23: return 4; // MG90S steering servo
         default: return -1;
         }
     }
