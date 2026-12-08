@@ -17,10 +17,13 @@
         lightsToggle: document.querySelector('#lightsToggle'),
         lightsStatus: document.querySelector('#lightsStatus'),
         emergencyStop: document.querySelector('#emergencyStop'),
-        installButton: document.querySelector('#installButton')
+        installButton: document.querySelector('#installButton'),
+        batteryStatus: document.querySelector('#batteryStatus'),
+        batteryFill: document.querySelector('#batteryFill'),
+        batteryPercent: document.querySelector('#batteryPercent'),
+        batteryLabel: document.querySelector('#batteryLabel')
     };
 
-    const tractionOptions = [...document.querySelectorAll('.traction-option')];
     let socket = null;
     let reconnectTimer = null;
     let installPrompt = null;
@@ -39,11 +42,24 @@
     function setConnection(connected) {
         elements.connectionStatus.textContent = connected ? 'Conectado' : 'Desconectado';
         elements.connectionLight.style.background = connected ? '#79b879' : '#a34a42';
+        if (!connected) renderBatteryStatus(null);
     }
 
-    function selectedTraction() {
-        const selected = tractionOptions.find((option) => option.getAttribute('aria-pressed') === 'true');
-        return selected ? selected.dataset.traction : 'rwd';
+    function renderBatteryStatus(status) {
+        const valid = status && status.batteryAvailable === true &&
+            Number.isFinite(status.batteryPercent) && Number.isFinite(status.batteryVoltage);
+        const percent = valid ? Math.max(0, Math.min(100, Math.round(status.batteryPercent))) : 0;
+        const low = valid && status.batteryLow === true;
+        const label = !valid ? 'SEM LEITURA' : (low ? 'BATERIA BAIXA' : 'BATERIA');
+        const description = valid ? `${label}: ${percent}% (${status.batteryVoltage.toFixed(2)} V)` : 'Bateria: sem leitura';
+        elements.batteryStatus.classList.toggle('low', low);
+        elements.batteryStatus.classList.toggle('unavailable', !valid);
+        elements.batteryFill.style.width = `${percent}%`;
+        const display = valid ? `${percent}%` : '--%';
+        if (elements.batteryPercent.textContent !== display) elements.batteryPercent.textContent = display;
+        if (elements.batteryLabel.textContent !== label) elements.batteryLabel.textContent = label;
+        elements.batteryStatus.setAttribute('aria-label', description);
+        elements.batteryStatus.title = description;
     }
 
     function sendControl() {
@@ -59,7 +75,6 @@
             steering: currentSteering,
             throttle: Number(elements.throttle.value),
             reverse: Number(elements.reverse.value),
-            traction: selectedTraction(),
             lights: manualLightsRequest
         };
 
@@ -68,8 +83,7 @@
             console.info('[MOTRIX][TX] Steering command sent:', {
                 steeringPercent: command.steering,
                 throttle: command.throttle,
-                reverse: command.reverse,
-                traction: command.traction
+                reverse: command.reverse
             });
             lastLoggedSteering = command.steering;
         }
@@ -121,6 +135,7 @@
                 if (response.type === 'status') {
                     lastStatus = response;
                     renderLightingStatus(response);
+                    renderBatteryStatus(response);
                     if (typeof response.servoPulseUs === 'number') {
                         const statusKey = [
                             response.steering, response.servoInitialized,
@@ -306,13 +321,6 @@
 
     bindDriveRange(elements.throttle, elements.throttleValue);
     bindDriveRange(elements.reverse, elements.reverseValue);
-
-    tractionOptions.forEach((option) => {
-        option.addEventListener('click', () => {
-            tractionOptions.forEach((item) => item.setAttribute('aria-pressed', String(item === option)));
-            sendControl();
-        });
-    });
 
     elements.lightsToggle.addEventListener('click', () => {
         manualLightsRequest = !manualLightsRequest;

@@ -10,6 +10,7 @@
 #include "MotorController.h"
 #include "ServoController.h"
 #include "LightingController.h"
+#include "BatteryController.h"
 
 namespace
 {
@@ -29,6 +30,7 @@ namespace
     MotorController motorController;
     ServoController servoController;
     LightingController lightingController;
+    BatteryController batteryController;
 
     ControlState currentControl;
     uint32_t lastCommandTime = 0;
@@ -46,7 +48,14 @@ namespace
         response["dark"] = lightingController.isDark();
         response["ldr"] = lightingController.getRawReading();
         response["steering"] = currentControl.steering;
-        response["traction"] = currentControl.traction;
+        response["traction"] = "4x4";
+        response["batteryAvailable"] = batteryController.isAvailable();
+        if (batteryController.isAvailable())
+        {
+            response["batteryVoltage"] = batteryController.getVoltage();
+            response["batteryPercent"] = batteryController.getPercent();
+            response["batteryLow"] = batteryController.isLow();
+        }
         response["servoInitialized"] = servoController.isInitialized();
         response["servoAngle"] = servoController.getLastAngle();
         response["servoPulseUs"] = servoController.getLastPulseUs();
@@ -139,7 +148,6 @@ namespace
             if (!doc["steering"].is<int>() ||
                 !doc["throttle"].is<int>() ||
                 !doc["reverse"].is<int>() ||
-                !doc["traction"].is<const char *>() ||
                 !doc["lights"].is<bool>())
             {
                 sendAck(clientNumber, "Missing or invalid control fields");
@@ -149,7 +157,6 @@ namespace
             const int steering = doc["steering"].as<int>();
             const int throttle = doc["throttle"].as<int>();
             const int reverse = doc["reverse"].as<int>();
-            const char *traction = doc["traction"].as<const char *>();
 
             if (steering < -100 || steering > 100 ||
                 throttle < 0 || throttle > 100 ||
@@ -159,20 +166,10 @@ namespace
                 break;
             }
 
-            if (strcmp(traction, "4x4") != 0 &&
-                strcmp(traction, "fwd") != 0 &&
-                strcmp(traction, "rwd") != 0)
-            {
-                sendAck(clientNumber, "Invalid traction mode");
-                break;
-            }
-
             currentControl.steering = steering;
             currentControl.throttle = throttle;
             currentControl.reverse = reverse;
             currentControl.lights = doc["lights"].as<bool>();
-            strncpy(currentControl.traction, traction, sizeof(currentControl.traction) - 1);
-            currentControl.traction[sizeof(currentControl.traction) - 1] = '\0';
 
             motorController.update(currentControl);
             servoController.setSteering(currentControl.steering);
@@ -204,7 +201,7 @@ namespace
 
 void setup()
 {
-    Serial.begin(9600);
+    Serial.begin(115200);
     delay(300);
     Serial.println("\n[MOTRIX] Booting firmware...");
 
@@ -228,6 +225,8 @@ void setup()
         servoController.center();
         while (true) delay(1000);
     }
+
+    batteryController.begin();
 
     if (!LittleFS.begin(true))
     {
@@ -272,6 +271,7 @@ void loop()
     webSocket.loop();
 
     lightingController.update(currentControl.lights);
+    batteryController.update();
 
     if (hasReceivedCommand &&
         millis() - lastCommandTime > COMMAND_TIMEOUT_MS &&

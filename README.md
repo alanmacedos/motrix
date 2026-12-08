@@ -15,15 +15,16 @@
 
 O **Motrix** é um veículo robótico de controle remoto desenvolvido em torno do ESP32, que combina eletrônica embarcada, firmware modular e uma interface web responsiva em uma única plataforma. Mais do que um carrinho controlado pelo celular, o projeto é uma base experimental para explorar robótica móvel, sistemas ciberfísicos, comunicação sem fio e integração entre hardware e software.
 
-A arquitetura foi pensada para oferecer uma experiência de pilotagem acessível sem abrir mão de recursos técnicos importantes: controle de propulsão por eixos, esterçamento mecânico por servo, iluminação automática por sensor de luminosidade, modos de direção por toque ou inclinação do dispositivo e mecanismos de segurança para interromper o movimento quando a comunicação é perdida.
+A arquitetura foi pensada para oferecer uma experiência de pilotagem acessível sem abrir mão de recursos técnicos importantes: controle de propulsão por lados, esterçamento mecânico por servo, iluminação automática por sensor de luminosidade, modos de direção por toque ou inclinação do dispositivo e mecanismos de segurança para interromper o movimento quando a comunicação é perdida.
 
 ## O que o Motrix oferece
 
 - **Pilotagem pelo navegador:** painel web responsivo, sem aplicativo proprietário obrigatório.
 - **Conexão local Wi-Fi:** o ESP32 cria seu próprio ponto de acesso, permitindo operar sem depender de roteador ou internet.
 - **Comunicação em tempo real:** comandos e telemetria trafegam por WebSocket.
-- **Propulsão 4×4 por eixos:** um DRV8833 controla os dois motores dianteiros por uma ponte H e os dois traseiros pela outra; os motores de cada eixo trabalham em paralelo.
-- **Modos de tração:** seleção entre 4×4, dianteira e traseira.
+- **Propulsão 4×4 fixa:** um DRV8833 controla os dois motores esquerdos por uma ponte H e os dois direitos pela outra; cada par trabalha em paralelo.
+- **Assistência diferencial:** redução de 50% do PWM no lado interno das curvas, configurável no firmware.
+- **Monitoramento de bateria:** estimativa percentual e alerta visual de carga baixa.
 - **Direção mecânica:** servo MG90S com limites de curso configurados no firmware.
 - **Direção por inclinação:** possibilidade de controlar o esterçamento pelo sensor de orientação do celular, quando suportado pelo navegador.
 - **Iluminação inteligente:** leitura de LDR com histerese e comando de faróis por estágio externo de potência.
@@ -39,9 +40,10 @@ Celular / Navegador
         ▼
 ESP32 DevKit V1
   ├── MotorController ── 1 × DRV8833
-  │                       ├── Ponte A → 2 motores dianteiros em paralelo
-  │                       └── Ponte B → 2 motores traseiros em paralelo
+  │                       ├── Ponte A → 2 motores esquerdos em paralelo
+  │                       └── Ponte B → 2 motores direitos em paralelo
   ├── ServoController ─── MG90S (direção)
+  ├── BatteryController ── Bateria 2S (ADC1)
   ├── LightingController ─ LDR + estágio de potência dos faróis
   └── Segurança ───────── timeout, desconexão e parada de emergência
 ```
@@ -54,8 +56,9 @@ O firmware separa as responsabilidades em módulos para facilitar manutenção e
 |---|---|
 | Unidade de controle | ESP32 DevKit V1 |
 | Driver de propulsão | 1 × DRV8833 |
-| Motores | 4 motores DC, dois em paralelo por eixo |
+| Motores | 4 motores DC, dois em paralelo por lado |
 | Direção | Servo MG90S |
+| Monitoramento de bateria | Divisor 100 kΩ / 10 kΩ, GPIO 34 |
 | Sensor de luminosidade | LDR em divisor resistivo |
 | Iluminação | Faróis acionados por estágio externo de potência |
 | Interface | Navegador mobile/desktop e estrutura PWA |
@@ -74,11 +77,12 @@ motrix/
 │   ├── manifest.webmanifest    # Metadados da PWA
 │   └── service-worker.js       # Cache dos recursos estáticos
 ├── docs/
-│   └── motrix_conexoes_eletricas_atualizado.pdf
+│   └── motrix_electrical_connections.pdf
 ├── src/
 │   ├── ControlState.h
 │   ├── MotorController.cpp/.h
 │   ├── ServoController.cpp/.h
+│   ├── BatteryController.cpp/.h
 │   ├── LightingController.cpp/.h
 │   ├── PwmCompat.h
 │   └── main.cpp
@@ -128,7 +132,7 @@ O Monitor Serial do firmware opera a **115200 baud**.
 1. Ligue o Motrix.
 2. No celular ou computador, conecte-se à rede Wi-Fi `MOTRIX_RC01` (senha padrão configurada no firmware: `motrix123`).
 3. Abra `http://motrix.com`. Se o redirecionamento local não funcionar, acesse `http://192.168.4.1`.
-4. Aguarde o indicador de conexão e utilize os controles de direção, aceleração, ré e tração.
+4. Aguarde o indicador de conexão e utilize os controles de direção, aceleração, ré e faróis; a tração é sempre 4×4.
 
 O ponto de acesso é local e não fornece internet. O DNS wildcard apenas direciona os nomes consultados para o ESP32 enquanto o dispositivo estiver conectado à rede Motrix.
 
@@ -142,12 +146,13 @@ O ponto de acesso é local e não fornece internet. O DNS wildcard apenas direci
 
 ## Documentação técnica
 
-- [`MOTOR_CONFIGURATION.md`](MOTOR_CONFIGURATION.md) — arquitetura do DRV8833, modos de tração, PWM, limites elétricos e direção.
+- [`MOTOR_CONFIGURATION.md`](MOTOR_CONFIGURATION.md) — arquitetura do DRV8833, tração fixa, assistência diferencial, PWM, limites elétricos e direção.
 - [`HARDWARE_CONFIGURATION.md`](HARDWARE_CONFIGURATION.md) — GPIOs, ligações, alimentação e checklist de montagem.
 - [`NETWORK_AND_CONTROL.md`](NETWORK_AND_CONTROL.md) — rede local, DNS, protocolo WebSocket e fail-safe.
 - [`SERVO_DIAGNOSTICS.md`](SERVO_DIAGNOSTICS.md) — parâmetros e diagnóstico do MG90S.
-- [`docs/motrix_conexoes_eletricas_atualizado.pdf`](docs/motrix_conexoes_eletricas_atualizado.pdf) — guia visual de conexões elétricas.
-- Datasheet TI DRV8833: `docs/references/DRV8833.pdf`.
+- [`docs/motrix_electrical_connections.pdf`](docs/motrix_electrical_connections.pdf) — guia visual histórico, com conteúdo anterior à arquitetura atual; não utilizar como esquema de montagem. Consulte `HARDWARE_CONFIGURATION.md`.
+- `motrix.excalidraw` — esboço histórico da concepção inicial, não representa o firmware atual.
+- Datasheet TI DRV8833: consulte a documentação do fabricante.
 
 ## Possibilidades de evolução
 

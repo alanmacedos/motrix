@@ -1,6 +1,6 @@
 #include <Arduino.h>
 #include <cstdlib>
-#include <cstring>
+#include <cmath>
 
 #include "MotorController.h"
 #include "PwmCompat.h"
@@ -8,29 +8,34 @@
 namespace
 {
     // One DRV8833:
-    //   Bridge A (AIN1/AIN2) -> both front motors in parallel.
-    //   Bridge B (BIN1/BIN2) -> both rear motors in parallel.
-    constexpr uint8_t FRONT_IN1_PIN = 26;
-    constexpr uint8_t FRONT_IN2_PIN = 27;
-    constexpr uint8_t REAR_IN1_PIN = 16;
-    constexpr uint8_t REAR_IN2_PIN = 17;
+    //   Bridge A (AIN1/AIN2) -> both left motors in parallel.
+    //   Bridge B (BIN1/BIN2) -> both right motors in parallel.
+    constexpr uint8_t LEFT_IN1_PIN = 26;
+    constexpr uint8_t LEFT_IN2_PIN = 27;
+    constexpr uint8_t RIGHT_IN1_PIN = 16;
+    constexpr uint8_t RIGHT_IN2_PIN = 17;
     constexpr uint8_t DRIVER_SLEEP_PIN = 33;
 
     constexpr uint32_t PWM_FREQUENCY = 20000;
     constexpr uint8_t PWM_RESOLUTION = 8;
     constexpr uint32_t PWM_MAX_DUTY = (1U << PWM_RESOLUTION) - 1U;
 
-    // Set true only if both motors on the corresponding axle require
+    // Set true only if both motors on the corresponding side require
     // their polarity reversed together. Individual correction must be
     // made by swapping the leads of that motor before paralleling them.
-    constexpr bool FRONT_AXLE_INVERTED = false;
-    constexpr bool REAR_AXLE_INVERTED = false;
+    constexpr bool LEFT_SIDE_INVERTED = false;
+    constexpr bool RIGHT_SIDE_INVERTED = false;
+
+    // Steering assist: 0.50 = inner side runs at 50% less PWM duty.
+    constexpr float TURN_SPEED_REDUCTION = 0.50f;
+    static_assert(TURN_SPEED_REDUCTION >= 0.0f && TURN_SPEED_REDUCTION <= 1.0f,
+                  "Turn speed reduction must be between 0 and 1");
 
     constexpr uint32_t DRIVER_WAKEUP_TIME_US = 1000;
 
     constexpr uint8_t MOTOR_PWM_PINS[] = {
-        FRONT_IN1_PIN, FRONT_IN2_PIN,
-        REAR_IN1_PIN, REAR_IN2_PIN};
+        LEFT_IN1_PIN, LEFT_IN2_PIN,
+        RIGHT_IN1_PIN, RIGHT_IN2_PIN};
 
     int clampPercent(int value)
     {
@@ -70,11 +75,11 @@ bool MotorController::begin()
     initialized = true;
     driverEnabled = false;
 
-    Serial.println("[MOTOR] Initialized: 1x DRV8833, Bridge A=front axle, Bridge B=rear axle.");
-    Serial.printf("[MOTOR] GPIO front IN1/IN2=%u/%u, rear IN1/IN2=%u/%u, nSLEEP=%u\n",
-                  FRONT_IN1_PIN, FRONT_IN2_PIN,
-                  REAR_IN1_PIN, REAR_IN2_PIN, DRIVER_SLEEP_PIN);
-    Serial.println("[MOTOR] Two motors per axle are expected in parallel; each axle shares one bridge command.");
+    Serial.println("[MOTOR] Initialized: 1x DRV8833, Bridge A=left side, Bridge B=right side.");
+    Serial.printf("[MOTOR] GPIO left IN1/IN2=%u/%u, right IN1/IN2=%u/%u, nSLEEP=%u\n",
+                  LEFT_IN1_PIN, LEFT_IN2_PIN,
+                  RIGHT_IN1_PIN, RIGHT_IN2_PIN, DRIVER_SLEEP_PIN);
+    Serial.println("[MOTOR] Two motors per side are expected in parallel; each side shares one bridge command.");
 
     return true;
 }
@@ -84,35 +89,26 @@ void MotorController::update(const ControlState &control)
     if (!initialized)
         return;
 
-    // The two motors on each axle are electrically paralleled and therefore
-    // receive the same speed and direction. Steering is mechanical (servo).
+    // Both sides are always driven (4x4); steering also commands the servo.
     const int drive = clampPercent(control.throttle - control.reverse);
-
-    const bool useFront =
-        strcmp(control.traction, "4x4") == 0 ||
-        strcmp(control.traction, "fwd") == 0;
-
-    const bool useRear =
-        strcmp(control.traction, "4x4") == 0 ||
-        strcmp(control.traction, "rwd") == 0;
-
-    const int frontSpeed = (useFront && drive != 0) ? drive : 0;
-    const int rearSpeed = (useRear && drive != 0) ? drive : 0;
-    const bool needsPower = (frontSpeed != 0 || rearSpeed != 0);
+    const int reducedDrive = static_cast<int>(roundf(drive * (1.0f - TURN_SPEED_REDUCTION)));
+    const int leftSpeed = control.steering < 0 ? reducedDrive : drive;
+    const int rightSpeed = control.steering > 0 ? reducedDrive : drive;
+    const bool needsPower = drive != 0;
 
     // Establish a safe coast state before waking or changing the bridges.
     if (!needsPower)
     {
-        writeAxle(FRONT_IN1_PIN, FRONT_IN2_PIN, 0, FRONT_AXLE_INVERTED);
-        writeAxle(REAR_IN1_PIN, REAR_IN2_PIN, 0, REAR_AXLE_INVERTED);
+        writeSide(LEFT_IN1_PIN, LEFT_IN2_PIN, 0, LEFT_SIDE_INVERTED);
+        writeSide(RIGHT_IN1_PIN, RIGHT_IN2_PIN, 0, RIGHT_SIDE_INVERTED);
         setDriverEnabled(false);
         return;
     }
 
     setDriverEnabled(true);
 
-    writeAxle(FRONT_IN1_PIN, FRONT_IN2_PIN, frontSpeed, FRONT_AXLE_INVERTED);
-    writeAxle(REAR_IN1_PIN, REAR_IN2_PIN, rearSpeed, REAR_AXLE_INVERTED);
+    writeSide(LEFT_IN1_PIN, LEFT_IN2_PIN, leftSpeed, LEFT_SIDE_INVERTED);
+    writeSide(RIGHT_IN1_PIN, RIGHT_IN2_PIN, rightSpeed, RIGHT_SIDE_INVERTED);
 }
 
 void MotorController::stop()
@@ -120,8 +116,8 @@ void MotorController::stop()
     if (!initialized)
         return;
 
-    writeAxle(FRONT_IN1_PIN, FRONT_IN2_PIN, 0, FRONT_AXLE_INVERTED);
-    writeAxle(REAR_IN1_PIN, REAR_IN2_PIN, 0, REAR_AXLE_INVERTED);
+    writeSide(LEFT_IN1_PIN, LEFT_IN2_PIN, 0, LEFT_SIDE_INVERTED);
+    writeSide(RIGHT_IN1_PIN, RIGHT_IN2_PIN, 0, RIGHT_SIDE_INVERTED);
     setDriverEnabled(false);
 }
 
@@ -137,7 +133,7 @@ void MotorController::setDriverEnabled(bool enabled)
         delayMicroseconds(DRIVER_WAKEUP_TIME_US);
 }
 
-void MotorController::writeAxle(
+void MotorController::writeSide(
     uint8_t input1Pin,
     uint8_t input2Pin,
     int speed,

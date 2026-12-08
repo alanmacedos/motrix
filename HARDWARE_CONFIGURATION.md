@@ -1,27 +1,28 @@
 # Motrix — configuração elétrica e mapeamento de GPIOs
 
-Este documento descreve a ligação do ESP32 DevKit V1 à arquitetura atual do Motrix: **um DRV8833 para os quatro motores**, servo MG90S, sensor LDR e acionamento dos faróis. O guia visual de referência está em `docs/motrix_conexoes_eletricas_atualizado.pdf`.
+Este documento descreve a ligação do ESP32 DevKit V1 à arquitetura atual do Motrix: **um DRV8833 para os quatro motores**, servo MG90S, sensor LDR e acionamento dos faróis. **Use este documento como referência de montagem atual.** O PDF `docs/motrix_electrical_connections.pdf` preserva o conteúdo histórico anterior à mudança para 4×4 lateral; não use seu mapeamento antigo.
 
 ## Mapeamento completo do ESP32 DevKit V1
 
 | Componente | Sinal | GPIO | Destino / observação |
 |---|---|---:|---|
-| DRV8833 — Ponte A | AIN1 | 26 | Par de motores dianteiros em paralelo |
-| DRV8833 — Ponte A | AIN2 | 27 | Par de motores dianteiros em paralelo |
-| DRV8833 — Ponte B | BIN1 | 16 | Par de motores traseiros em paralelo |
-| DRV8833 — Ponte B | BIN2 | 17 | Par de motores traseiros em paralelo |
+| DRV8833 — Ponte A | AIN1 | 26 | Par de motores esquerdos em paralelo |
+| DRV8833 — Ponte A | AIN2 | 27 | Par de motores esquerdos em paralelo |
+| DRV8833 — Ponte B | BIN1 | 16 | Par de motores direitos em paralelo |
+| DRV8833 — Ponte B | BIN2 | 17 | Par de motores direitos em paralelo |
 | DRV8833 | nSLEEP | 33 | Habilitação comum do driver |
 | Servo MG90S | Sinal PWM | 23 | Alimentação externa; GND comum |
 | Faróis | Gate/entrada do estágio de potência | 22 | Saída lógica ativa em HIGH |
-| LDR individual | Leitura analógica | 34 | ADC1, somente entrada |
+| LDR individual | Leitura analógica | 35 | ADC1, somente entrada |
+| Bateria 2S | Leitura analógica | 34 | ADC1, divisor 100 kΩ / 10 kΩ |
 
 Os GPIOs 14, 18, 19, 25 e 32 deixaram de ser utilizados pela propulsão nesta revisão. Não os conecte ao driver por causa de esquemas antigos.
 
 ## Ligação dos motores ao DRV8833
 
-- Ponte A: conecte AOUT1/AOUT2 ao par de motores dianteiros ligados em paralelo.
-- Ponte B: conecte BOUT1/BOUT2 ao par de motores traseiros ligados em paralelo.
-- Cada motor do mesmo eixo deve apresentar o mesmo sentido de rotação quando testado isoladamente com a mesma polaridade. Se necessário, inverta os fios de um motor antes de unir o par em paralelo.
+- Ponte A: conecte AOUT1/AOUT2 ao par de motores esquerdos ligados em paralelo.
+- Ponte B: conecte BOUT1/BOUT2 ao par de motores direitos ligados em paralelo.
+- Cada motor do mesmo lado deve apresentar o mesmo sentido de rotação quando testado isoladamente com a mesma polaridade. Se necessário, inverta os fios de um motor antes de unir o par em paralelo.
 - nSLEEP do driver: GPIO 33.
 - GND do driver: GND comum com o ESP32 e as demais fontes, respeitando a topologia de retorno de corrente.
 
@@ -29,7 +30,7 @@ Os nomes AOUT/BOUT e a posição dos terminais variam conforme a placa breakout.
 
 ## Alimentação e capacidade de corrente
 
-A alimentação VM recomendada no datasheet do DRV8833 é de 2,7 a 10,8 V. A corrente dos dois motores em paralelo soma-se na ponte correspondente. Meça ou obtenha a corrente de partida e de bloqueio dos motores e confirme que a soma por eixo está dentro da capacidade do CI e da placa breakout, incluindo a dissipação térmica.
+A alimentação VM recomendada no datasheet do DRV8833 é de 2,7 a 10,8 V. A corrente dos dois motores em paralelo soma-se na ponte correspondente. Meça ou obtenha a corrente de partida e de bloqueio dos motores e confirme que a soma por lado está dentro da capacidade do CI e da placa breakout, incluindo a dissipação térmica.
 
 Não alimente motores, servo ou faróis pelos GPIOs do ESP32. Use fontes e estágios de potência dimensionados para as cargas. Una os GNDs conforme o projeto elétrico para manter referência comum dos sinais, sem fazer a corrente dos motores circular pelas trilhas de sinal do ESP32.
 
@@ -45,14 +46,14 @@ A fonte deve suportar os picos de corrente do servo sem provocar queda de tensã
 
 ## LDR individual
 
-O GPIO 34 recebe a tensão do ponto central de um divisor resistivo:
+O GPIO 35 recebe a tensão do ponto central de um divisor resistivo:
 
 1. Conecte uma extremidade do LDR ao 3V3 do ESP32.
 2. Conecte a outra extremidade ao nó de leitura.
 3. Conecte um resistor de 10 kΩ entre o nó de leitura e GND.
-4. Conecte o nó de leitura ao GPIO 34.
+4. Conecte o nó de leitura ao GPIO 35.
 
-Com essa orientação, a leitura ADC tende a ser maior com mais luz e menor no escuro. O GPIO 34 não possui pull-up/pull-down interno utilizável; o divisor externo é necessário.
+Com essa orientação, a leitura ADC tende a ser maior com mais luz e menor no escuro. O GPIO 35 não possui pull-up/pull-down interno utilizável; o divisor externo é necessário.
 
 O firmware usa ADC de 12 bits e média de oito leituras:
 - Abaixo de 1800: considera escuro e liga os faróis.
@@ -60,6 +61,12 @@ O firmware usa ADC de 12 bits e média de oito leituras:
 - Entre os limites: mantém o estado anterior (histerese).
 
 Os valores são parâmetros iniciais de firmware, não níveis universais de lux. A calibração depende do LDR, resistor, montagem e iluminação do ambiente.
+
+## Monitoramento da bateria 2S
+
+Com a alimentação desligada, conecte o positivo do pack ao resistor de 100 kΩ; a outra extremidade forma o nó ADC ligado ao GPIO 34. Conecte o resistor de 10 kΩ entre esse nó e o GND comum. Nunca ligue o positivo da bateria diretamente ao GPIO. A tensão máxima nominal no nó é 8,4/11 ≈ 0,764 V. O firmware usa atenuação de 0 dB para este pino e 10 amostras espaçadas em 5 ms, a cada 2 s, sem bloquear a comunicação.
+
+A porcentagem estimada varia linearmente de 6,4 V (0%) a 8,4 V (100%); alerta em 20% ou menos. Compare a tensão informada com um multímetro e ajuste o fator, se necessário. A leitura não substitui proteção/BMS de células nem mede a carga real com precisão, especialmente sob carga. Um capacitor de 100 nF no nó ADC para GND pode ajudar na estabilização, caso aprovado pelo responsável elétrico.
 
 ## Faróis
 
@@ -79,4 +86,5 @@ Dimensione MOSFET, resistores de gate, alimentação e dissipação conforme a t
 - [ ] Confirmar tensão VM dentro de 2,7–10,8 V e capacidade da fonte.
 - [ ] Confirmar GND comum e caminhos de retorno de corrente.
 - [ ] Confirmar alimentação externa do servo e dos faróis.
+- [ ] Conferir o divisor da bateria, o GND comum e a tensão no GPIO 34 antes da ligação.
 - [ ] Fazer o primeiro teste com o veículo suspenso e velocidade reduzida.

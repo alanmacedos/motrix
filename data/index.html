@@ -23,7 +23,6 @@
 
     <header class="topbar">
 
-      <a class="brand" href="#inicio" aria-label="Motrix"><img src="./images/logo-motrix.png" alt="Motrix"></a>
       <div class="session-label"><span aria-hidden="true"></span> PAINEL DE PILOTAGEM</div>
       <div class="topbar-actions">
 
@@ -34,8 +33,14 @@
         
         </div>
 
+        <div class="battery-status" id="batteryStatus" role="status" aria-live="polite" aria-label="Bateria: aguardando leitura">
+          <span class="battery-icon" aria-hidden="true"><span class="battery-fill" id="batteryFill"></span><span class="battery-percent" id="batteryPercent">--%</span></span>
+          <span class="battery-label" id="batteryLabel">BATERIA</span>
+        </div>
+
         <button class="install-button" id="installButton" type="button" hidden>Instalar</button>
       
+        <a class="brand" href="#inicio" aria-label="Motrix"><img src="./images/icon-motrix-192.png" alt="Motrix"></a>
       </div>
 
     </header>
@@ -119,18 +124,9 @@
 
       <footer class="bottom-controls">
 
-        <section class="traction-block" aria-label="Tração">
-
-          <div class="bottom-heading"><h2>Tração</h2><span>SELECIONE UM MODO</span></div>
-          
-          <div class="traction-options" role="group" aria-label="Modo de tração">
-
-            <button class="traction-option" type="button" data-traction="4x4" aria-pressed="false">4×4</button>
-            <button class="traction-option" type="button" data-traction="fwd" aria-pressed="false">Dianteira</button>
-            <button class="traction-option" type="button" data-traction="rwd" aria-pressed="true">Traseira</button>
-          
-          </div>
-
+        <section class="traction-block" aria-label="Tração integral fixa">
+          <div class="bottom-heading"><h2>Tração integral</h2></div>
+          <div class="traction-fixed"><strong>4×4</strong><span>ATIVA · QUATRO MOTORES</span></div>
         </section>
 
         <button class="lights-control" id="lightsToggle" type="button" aria-pressed="false">

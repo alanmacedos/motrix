@@ -12,10 +12,10 @@ namespace MotrixPwm
     {
         switch (pin)
         {
-        case 26: return 0; // DRV8833 AIN1 - front axle
-        case 27: return 1; // DRV8833 AIN2 - front axle
-        case 16: return 2; // DRV8833 BIN1 - rear axle
-        case 17: return 3; // DRV8833 BIN2 - rear axle
+        case 26: return 0; // DRV8833 AIN1 - left side
+        case 27: return 1; // DRV8833 AIN2 - left side
+        case 16: return 2; // DRV8833 BIN1 - right side
+        case 17: return 3; // DRV8833 BIN2 - right side
         case 23: return 4; // MG90S steering servo
         default: return -1;
         }

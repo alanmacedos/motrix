@@ -4,28 +4,24 @@
 
 O Motrix utiliza **um único módulo DRV8833** para comandar os quatro motores DC. O circuito integrado possui duas pontes H independentes:
 
-- **Ponte A (AIN1/AIN2):** os dois motores do eixo dianteiro, ligados em paralelo.
-- **Ponte B (BIN1/BIN2):** os dois motores do eixo traseiro, ligados em paralelo.
+- **Ponte A (AIN1/AIN2):** os dois motores do lado esquerdo, ligados em paralelo.
+- **Ponte B (BIN1/BIN2):** os dois motores do lado direito, ligados em paralelo.
 
-Cada par de motores recebe o mesmo sinal de velocidade e sentido. Não existe controle independente dos lados esquerdo e direito. O esterçamento é realizado mecanicamente pelo servo MG90S.
+Cada par de motores recebe o mesmo sinal de velocidade e sentido. Os lados esquerdo e direito são controlados independentemente. O servo MG90S continua realizando o esterçamento mecânico, com auxílio diferencial dos motores.
 
 | DRV8833 | Entradas | GPIO ESP32 | Carga conectada |
 |---|---|---:|---|
-| Ponte A | AIN1 / AIN2 | 26 / 27 | Dois motores dianteiros em paralelo |
-| Ponte B | BIN1 / BIN2 | 16 / 17 | Dois motores traseiros em paralelo |
+| Ponte A | AIN1 / AIN2 | 26 / 27 | Dois motores esquerdos em paralelo |
+| Ponte B | BIN1 / BIN2 | 16 / 17 | Dois motores direitos em paralelo |
 | Controle | nSLEEP | 33 | Habilitação comum do DRV8833 |
 
-O pino nSLEEP habilita ou coloca o circuito integrado inteiro em baixo consumo. Como há apenas um driver, os dois eixos compartilham essa habilitação. Quando apenas um eixo é selecionado, a ponte do outro eixo permanece em 0/0 (coast).
+O pino nSLEEP habilita ou coloca o circuito integrado inteiro em baixo consumo. Como há apenas um driver, os dois lados compartilham essa habilitação.
 
-## Modos de tração
+## Tração integral fixa e assistência diferencial
 
-| Modo | Ponte A — dianteira | Ponte B — traseira |
-|---|---|---|
-| `4x4` | Ativa | Ativa |
-| `fwd` | Ativa | Coast |
-| `rwd` | Coast | Ativa |
+O comando de propulsão é calculado por `throttle - reverse`, limitado a -100..100. A tração 4×4 é fixa e não existe seletor de modo. Com direção neutra, ambos os lados recebem o mesmo comando. Para qualquer `steering` negativo, o lado esquerdo recebe 50% do comando de propulsão e o direito mantém 100%; para `steering` positivo, o lado direito recebe 50% e o esquerdo mantém 100%. A lógica é aplicada também em ré, preservando o sinal do comando. Sem aceleração ou ré, os motores permanecem parados.
 
-O comando de propulsão é calculado por `throttle - reverse`, limitado a -100..100. Valores positivos movimentam o veículo para frente; valores negativos comandam a ré. A direção não é misturada à velocidade dos motores: `steering` atua no servo.
+O ajuste está em `src/MotorController.cpp`, na constante `TURN_SPEED_REDUCTION = 0.50f`. O valor determina a redução do PWM do lado interno, não uma medição de RPM real. A diferença é fixa para qualquer comando de direção diferente de zero. A polaridade de cada lado pode ser invertida por `LEFT_SIDE_INVERTED` ou `RIGHT_SIDE_INVERTED` após teste físico.
 
 ## PWM e sentido de rotação
 
@@ -36,7 +32,7 @@ As quatro entradas do DRV8833 utilizam PWM de 20 kHz e resolução de 8 bits. Pa
 - IN1 e IN2 em LOW: coast / fast decay.
 - IN1 e IN2 em HIGH: brake / slow decay.
 
-A polaridade física depende da orientação dos motores e da montagem. Antes de ligar os dois motores de um eixo em paralelo, confira individualmente se ambos giram no mesmo sentido lógico com a mesma polaridade. Se um deles girar ao contrário, inverta os dois fios desse motor. Depois disso, conecte o par em paralelo. A inversão por software só pode ser aplicada ao eixo inteiro, não a um motor individual já ligado em paralelo.
+A polaridade física depende da orientação dos motores e da montagem. Antes de ligar os dois motores de um lado em paralelo, confira individualmente se ambos giram no mesmo sentido lógico com a mesma polaridade. Se um deles girar ao contrário, inverta os dois fios desse motor. Depois disso, conecte o par em paralelo. A inversão por software só pode ser aplicada ao lado inteiro, não a um motor individual já ligado em paralelo.
 
 ## Limites elétricos e térmicos — leitura obrigatória
 
@@ -49,7 +45,7 @@ O datasheet TI SLVSAR1E informa:
 
 Como dois motores estão em paralelo em cada ponte, a corrente da ponte é a soma das correntes dos dois motores. Verifique a corrente de partida e, principalmente, a corrente de bloqueio (stall) de cada motor. A soma não pode exceder os limites do componente/módulo. Não presuma que um módulo breakout suporta a corrente máxima do CI sem verificar seu encapsulamento, cobre, dissipação e componentes.
 
-O datasheet também mostra uma opção de ligar as duas pontes em paralelo para aumentar a capacidade de corrente. **Essa topologia não é utilizada no Motrix**, pois precisamos manter controle independente dos eixos dianteiro e traseiro.
+O datasheet também mostra uma opção de ligar as duas pontes em paralelo para aumentar a capacidade de corrente. **Essa topologia não é utilizada no Motrix**, pois precisamos manter controle independente dos lados esquerdo e direito.
 
 ### Conexões auxiliares do DRV8833
 
@@ -74,7 +70,7 @@ O firmware define centro em 90° e limites iniciais em 45°–135°. O PWM opera
 ## Segurança
 
 - nSLEEP inicia em LOW.
-- O driver é habilitado somente quando o modo de tração selecionado solicita movimento.
+- O driver é habilitado somente quando há comando de movimento.
 - Comando `stop`, desconexão WebSocket e timeout interrompem a propulsão e colocam o DRV8833 em SLEEP.
 - O timeout de comandos é de 500 ms.
 - Faça os primeiros testes com o veículo suspenso, sem carga e com baixa velocidade.

@@ -19,7 +19,7 @@ private:
     int rawReading = 0;
     uint32_t lastSampleTime = 0;
 
-    static constexpr uint8_t LDR_PIN = 34;
+    static constexpr uint8_t LDR_PIN = 35;
     static constexpr uint8_t LIGHTS_PIN = 22;
     static constexpr int DARK_THRESHOLD = 1800;
     static constexpr int LIGHT_THRESHOLD = 2050;

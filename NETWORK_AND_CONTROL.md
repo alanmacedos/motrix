@@ -23,20 +23,20 @@ Comando `control`:
   "steering": 0,
   "throttle": 0,
   "reverse": 0,
-  "traction": "rwd",
   "lights": false
 }
 ```
 
-- `steering`: -100 a 100; controla o servo dianteiro.
+- `steering`: -100 a 100; controla o servo dianteiro e a assistência diferencial dos motores.
 - `throttle`: 0 a 100.
 - `reverse`: 0 a 100.
-- `traction`: `4x4`, `fwd` ou `rwd`.
 - `lights`: solicitação manual dos faróis.
 
 Comando `stop` interrompe a propulsão e centraliza o servo.
 
-O firmware envia respostas `ack` e mensagens periódicas `status`, que incluem o estado dos faróis, a detecção de escuro, a leitura ADC do LDR e o modo de tração. Para diagnóstico da direção, também informa `servoInitialized`, `servoAngle` e `servoPulseUs`, que representam a inicialização do PWM, o ângulo lógico calculado e a largura de pulso calculada.
+O firmware envia respostas `ack` e mensagens periódicas `status`, que incluem o estado dos faróis, a detecção de escuro, a leitura ADC do LDR e a tração fixa (`traction: "4x4"`). O firmware ignora o campo `traction` recebido de clientes antigos. Para diagnóstico da direção, também informa `servoInitialized`, `servoAngle` e `servoPulseUs`, que representam a inicialização do PWM, o ângulo lógico calculado e a largura de pulso calculada.
+
+A telemetria `status` também inclui `batteryAvailable` (booleano). Quando disponível, envia `batteryVoltage` (volts), `batteryPercent` (0–100, estimado) e `batteryLow` (true em 20% ou menos). A bateria é amostrada a cada 2 s; o status continua sendo transmitido a cada 500 ms. A interface indica ausência de leitura quando indisponível ou desconectada.
 
 ## Segurança de comunicação e orientação do celular
 
