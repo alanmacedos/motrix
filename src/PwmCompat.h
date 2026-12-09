@@ -2,6 +2,7 @@
 #define MOTRIX_PWM_COMPAT_H
 
 #include <Arduino.h>
+#include "MotorPins.h"
 
 // Arduino-ESP32 3.x addresses LEDC by GPIO. Arduino-ESP32 2.x
 // addresses LEDC by channel, so this project assigns stable channels to
@@ -12,10 +13,10 @@ namespace MotrixPwm
     {
         switch (pin)
         {
-        case 26: return 0; // DRV8833 AIN1 - left side
-        case 27: return 1; // DRV8833 AIN2 - left side
-        case 16: return 2; // DRV8833 BIN1 - right side
-        case 17: return 3; // DRV8833 BIN2 - right side
+        case MotorPins::LEFT_IN1: return 0;
+        case MotorPins::LEFT_IN2: return 1;
+        case MotorPins::RIGHT_IN1: return 2;
+        case MotorPins::RIGHT_IN2: return 3;
         case 23: return 4; // MG90S steering servo
         default: return -1;
         }

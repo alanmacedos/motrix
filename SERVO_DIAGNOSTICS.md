@@ -46,6 +46,4 @@ Os logs confirmam o que o firmware calculou e recebeu; eles não substituem a me
 
 ## Relação entre direção e propulsão
 
-Na arquitetura atual, o comando `steering` atua exclusivamente no `ServoController`, que realiza o esterçamento mecânico. Ele não altera a velocidade dos motores.
-
-O `MotorController` utiliza apenas aceleração, ré e modo de tração. Como os dois motores de cada eixo estão ligados em paralelo a uma única ponte H, os motores esquerdo e direito daquele eixo recebem o mesmo sentido e duty cycle. Não há mistura diferencial entre os lados.
+O comando `steering` atua no servo para o esterçamento mecânico e no `MotorController` para a assistência diferencial. Em marcha à frente e à ré, o lado interno da curva recebe uma redução progressiva de até 50% do PWM. Cada ponte H controla os dois motores em paralelo do mesmo lado. O cálculo do diferencial usa o comando recebido pelo WebSocket e independe da calibração do servo.

@@ -27,7 +27,7 @@ Comando `control`:
 }
 ```
 
-- `steering`: -100 a 100; controla o servo dianteiro e a assistência diferencial dos motores.
+- `steering`: −100 (esquerda) a +100 (direita). Comanda o servo e reduz progressivamente o PWM do lado interno em até 50%, em marcha à frente e à ré.
 - `throttle`: 0 a 100.
 - `reverse`: 0 a 100.
 - `lights`: solicitação manual dos faróis.

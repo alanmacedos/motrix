@@ -11,17 +11,17 @@ Cada par de motores recebe o mesmo sinal de velocidade e sentido. Os lados esque
 
 | DRV8833 | Entradas | GPIO ESP32 | Carga conectada |
 |---|---|---:|---|
-| Ponte A | AIN1 / AIN2 | 26 / 27 | Dois motores esquerdos em paralelo |
-| Ponte B | BIN1 / BIN2 | 16 / 17 | Dois motores direitos em paralelo |
+| Ponte A | AIN1 / AIN2 | 25 / 26 | Dois motores esquerdos em paralelo |
+| Ponte B | BIN1 / BIN2 | 27 / 14 | Dois motores direitos em paralelo |
 | Controle | nSLEEP | 33 | Habilitação comum do DRV8833 |
 
 O pino nSLEEP habilita ou coloca o circuito integrado inteiro em baixo consumo. Como há apenas um driver, os dois lados compartilham essa habilitação.
 
 ## Tração integral fixa e assistência diferencial
 
-O comando de propulsão é calculado por `throttle - reverse`, limitado a -100..100. A tração 4×4 é fixa e não existe seletor de modo. Com direção neutra, ambos os lados recebem o mesmo comando. Para qualquer `steering` negativo, o lado esquerdo recebe 50% do comando de propulsão e o direito mantém 100%; para `steering` positivo, o lado direito recebe 50% e o esquerdo mantém 100%. A lógica é aplicada também em ré, preservando o sinal do comando. Sem aceleração ou ré, os motores permanecem parados.
+O comando de propulsão é calculado por `throttle - reverse`, limitado ao intervalo de −100 a +100. A tração 4×4 é fixa. Com a direção centralizada, ambos os lados recebem o mesmo PWM. Um comando de direção negativo reduz o lado esquerdo e um positivo reduz o lado direito. O lado externo recebe todo o PWM solicitado. A mesma regra vale em marcha à frente e à ré. Quando o comando líquido de propulsão é zero, o driver entra em repouso.
 
-O ajuste está em `src/MotorController.cpp`, na constante `TURN_SPEED_REDUCTION = 0.50f`. O valor determina a redução do PWM do lado interno, não uma medição de RPM real. A diferença é fixa para qualquer comando de direção diferente de zero. A polaridade de cada lado pode ser invertida por `LEFT_SIDE_INVERTED` ou `RIGHT_SIDE_INVERTED` após teste físico.
+A redução cresce linearmente de 0% a 50% conforme o módulo do comando de direção vai de 0 a 100. Por exemplo, com propulsão de 80% e direção de 60% à esquerda, o PWM fica em aproximadamente 56% à esquerda e 80% à direita. A resolução de 8 bits limita o menor ajuste possível. Esses percentuais descrevem o PWM aplicado. O limite está em `MAX_TURN_REDUCTION_PERCENT`, em `src/MotorController.cpp`. A polaridade de cada lado pode ser invertida por `LEFT_SIDE_INVERTED` ou `RIGHT_SIDE_INVERTED` após teste físico.
 
 ## PWM e sentido de rotação
 
@@ -52,7 +52,7 @@ O datasheet também mostra uma opção de ligar as duas pontes em paralelo para 
 Consulte o datasheet e a serigrafia da placa breakout utilizada. Em uma implementação discreta típica:
 
 - AISEN e BISEN devem ir ao GND se o controle de corrente por resistor de sense não for utilizado.
-- VM deve receber a alimentação dos motores e desacoplamento local adequado.
+- VM deve receber os 5 V regulados dos motores e desacoplamento local adequado.
 - VINT e VCP exigem os capacitores indicados pela TI; muitos módulos já os incorporam.
 - GND do driver e GND do ESP32 devem compartilhar referência elétrica.
 - nFAULT é uma saída open-drain. O firmware atual não monitora esse sinal; não o conecte diretamente como se fosse uma saída push-pull.

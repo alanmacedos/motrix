@@ -16,7 +16,7 @@ private:
     bool driverEnabled = false;
 
     void setDriverEnabled(bool enabled);
-    void writeSide(uint8_t input1Pin, uint8_t input2Pin, int speed, bool inverted);
+    void writeSide(uint8_t input1Pin, uint8_t input2Pin, int signedDuty, bool inverted);
 };
 
 #endif

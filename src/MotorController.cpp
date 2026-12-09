@@ -1,21 +1,12 @@
 #include <Arduino.h>
 #include <cstdlib>
-#include <cmath>
 
 #include "MotorController.h"
+#include "MotorPins.h"
 #include "PwmCompat.h"
 
 namespace
 {
-    // One DRV8833:
-    //   Bridge A (AIN1/AIN2) -> both left motors in parallel.
-    //   Bridge B (BIN1/BIN2) -> both right motors in parallel.
-    constexpr uint8_t LEFT_IN1_PIN = 26;
-    constexpr uint8_t LEFT_IN2_PIN = 27;
-    constexpr uint8_t RIGHT_IN1_PIN = 16;
-    constexpr uint8_t RIGHT_IN2_PIN = 17;
-    constexpr uint8_t DRIVER_SLEEP_PIN = 33;
-
     constexpr uint32_t PWM_FREQUENCY = 20000;
     constexpr uint8_t PWM_RESOLUTION = 8;
     constexpr uint32_t PWM_MAX_DUTY = (1U << PWM_RESOLUTION) - 1U;
@@ -26,16 +17,13 @@ namespace
     constexpr bool LEFT_SIDE_INVERTED = false;
     constexpr bool RIGHT_SIDE_INVERTED = false;
 
-    // Steering assist: 0.50 = inner side runs at 50% less PWM duty.
-    constexpr float TURN_SPEED_REDUCTION = 0.50f;
-    static_assert(TURN_SPEED_REDUCTION >= 0.0f && TURN_SPEED_REDUCTION <= 1.0f,
-                  "Turn speed reduction must be between 0 and 1");
+    constexpr int MAX_TURN_REDUCTION_PERCENT = 50;
 
     constexpr uint32_t DRIVER_WAKEUP_TIME_US = 1000;
 
     constexpr uint8_t MOTOR_PWM_PINS[] = {
-        LEFT_IN1_PIN, LEFT_IN2_PIN,
-        RIGHT_IN1_PIN, RIGHT_IN2_PIN};
+        MotorPins::LEFT_IN1, MotorPins::LEFT_IN2,
+        MotorPins::RIGHT_IN1, MotorPins::RIGHT_IN2};
 
     int clampPercent(int value)
     {
@@ -49,8 +37,8 @@ bool MotorController::begin()
         return true;
 
     // Keep the single driver asleep while configuring its four logic inputs.
-    pinMode(DRIVER_SLEEP_PIN, OUTPUT);
-    digitalWrite(DRIVER_SLEEP_PIN, LOW);
+    pinMode(MotorPins::DRIVER_SLEEP, OUTPUT);
+    digitalWrite(MotorPins::DRIVER_SLEEP, LOW);
 
     for (const uint8_t pin : MOTOR_PWM_PINS)
     {
@@ -65,7 +53,7 @@ bool MotorController::begin()
                 digitalWrite(cleanupPin, LOW);
             }
 
-            digitalWrite(DRIVER_SLEEP_PIN, LOW);
+            digitalWrite(MotorPins::DRIVER_SLEEP, LOW);
             return false;
         }
 
@@ -77,8 +65,8 @@ bool MotorController::begin()
 
     Serial.println("[MOTOR] Initialized: 1x DRV8833, Bridge A=left side, Bridge B=right side.");
     Serial.printf("[MOTOR] GPIO left IN1/IN2=%u/%u, right IN1/IN2=%u/%u, nSLEEP=%u\n",
-                  LEFT_IN1_PIN, LEFT_IN2_PIN,
-                  RIGHT_IN1_PIN, RIGHT_IN2_PIN, DRIVER_SLEEP_PIN);
+                  MotorPins::LEFT_IN1, MotorPins::LEFT_IN2,
+                  MotorPins::RIGHT_IN1, MotorPins::RIGHT_IN2, MotorPins::DRIVER_SLEEP);
     Serial.println("[MOTOR] Two motors per side are expected in parallel; each side shares one bridge command.");
 
     return true;
@@ -89,26 +77,23 @@ void MotorController::update(const ControlState &control)
     if (!initialized)
         return;
 
-    // Both sides are always driven (4x4); steering also commands the servo.
     const int drive = clampPercent(control.throttle - control.reverse);
-    const int reducedDrive = static_cast<int>(roundf(drive * (1.0f - TURN_SPEED_REDUCTION)));
-    const int leftSpeed = control.steering < 0 ? reducedDrive : drive;
-    const int rightSpeed = control.steering > 0 ? reducedDrive : drive;
-    const bool needsPower = drive != 0;
-
-    // Establish a safe coast state before waking or changing the bridges.
-    if (!needsPower)
+    if (drive == 0)
     {
-        writeSide(LEFT_IN1_PIN, LEFT_IN2_PIN, 0, LEFT_SIDE_INVERTED);
-        writeSide(RIGHT_IN1_PIN, RIGHT_IN2_PIN, 0, RIGHT_SIDE_INVERTED);
-        setDriverEnabled(false);
+        stop();
         return;
     }
 
-    setDriverEnabled(true);
+    const int steering = clampPercent(control.steering);
+    const int duty = drive * static_cast<int>(PWM_MAX_DUTY) / 100;
+    // Truncating the reduction keeps it within the limit at 8-bit resolution.
+    const int innerDuty = duty - duty * abs(steering) * MAX_TURN_REDUCTION_PERCENT / 10000;
 
-    writeSide(LEFT_IN1_PIN, LEFT_IN2_PIN, leftSpeed, LEFT_SIDE_INVERTED);
-    writeSide(RIGHT_IN1_PIN, RIGHT_IN2_PIN, rightSpeed, RIGHT_SIDE_INVERTED);
+    setDriverEnabled(true);
+    writeSide(MotorPins::LEFT_IN1, MotorPins::LEFT_IN2,
+              steering < 0 ? innerDuty : duty, LEFT_SIDE_INVERTED);
+    writeSide(MotorPins::RIGHT_IN1, MotorPins::RIGHT_IN2,
+              steering > 0 ? innerDuty : duty, RIGHT_SIDE_INVERTED);
 }
 
 void MotorController::stop()
@@ -116,8 +101,8 @@ void MotorController::stop()
     if (!initialized)
         return;
 
-    writeSide(LEFT_IN1_PIN, LEFT_IN2_PIN, 0, LEFT_SIDE_INVERTED);
-    writeSide(RIGHT_IN1_PIN, RIGHT_IN2_PIN, 0, RIGHT_SIDE_INVERTED);
+    writeSide(MotorPins::LEFT_IN1, MotorPins::LEFT_IN2, 0, LEFT_SIDE_INVERTED);
+    writeSide(MotorPins::RIGHT_IN1, MotorPins::RIGHT_IN2, 0, RIGHT_SIDE_INVERTED);
     setDriverEnabled(false);
 }
 
@@ -126,7 +111,7 @@ void MotorController::setDriverEnabled(bool enabled)
     if (enabled == driverEnabled)
         return;
 
-    digitalWrite(DRIVER_SLEEP_PIN, enabled ? HIGH : LOW);
+    digitalWrite(MotorPins::DRIVER_SLEEP, enabled ? HIGH : LOW);
     driverEnabled = enabled;
 
     if (enabled)
@@ -136,26 +121,21 @@ void MotorController::setDriverEnabled(bool enabled)
 void MotorController::writeSide(
     uint8_t input1Pin,
     uint8_t input2Pin,
-    int speed,
+    int signedDuty,
     bool inverted)
 {
-    speed = clampPercent(speed);
-
     if (inverted)
-        speed = -speed;
+        signedDuty = -signedDuty;
 
-    const uint32_t duty =
-        (static_cast<uint32_t>(abs(speed)) * PWM_MAX_DUTY) / 100U;
-
-    if (speed > 0)
+    if (signedDuty > 0)
     {
-        MotrixPwm::write(input1Pin, duty);
         MotrixPwm::write(input2Pin, 0);
+        MotrixPwm::write(input1Pin, signedDuty);
     }
-    else if (speed < 0)
+    else if (signedDuty < 0)
     {
         MotrixPwm::write(input1Pin, 0);
-        MotrixPwm::write(input2Pin, duty);
+        MotrixPwm::write(input2Pin, -signedDuty);
     }
     else
     {
