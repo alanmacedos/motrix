@@ -90,18 +90,10 @@
     }
 
     function sendEmergencyStop() {
-        elements.throttle.value = '0';
-        elements.reverse.value = '0';
-        elements.steering.value = '0';
-        currentSteering = 0;
-        updateRange(elements.throttle, elements.throttleValue);
-        updateRange(elements.reverse, elements.reverseValue);
-        updateRange(elements.steering, elements.steeringValue);
-
         if (socket && socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({ type: 'stop' }));
         }
-        sendControl();
+        releaseDriveControls();
     }
 
     function connect() {
@@ -119,6 +111,7 @@
                 code: event.code, reason: event.reason, clean: event.wasClean
             });
             setConnection(false);
+            releaseDriveControls();
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(connect, 1500);
         };
@@ -335,10 +328,9 @@
         elements.reverse.value = '0';
         updateRange(elements.throttle, elements.throttleValue);
         updateRange(elements.reverse, elements.reverseValue);
-        currentSteering = 0;
-        elements.steering.value = '0';
-        elements.steeringValue.textContent = '0%';
-        sendControl();
+        // Tilt alone can drive the motors. Require explicit reactivation after a stop.
+        setSteeringMode('manual');
+        updateRange(elements.steering, elements.steeringValue);
     }
 
     window.addEventListener('blur', releaseDriveControls);

@@ -1,15 +1,15 @@
 # Motrix — configuração elétrica e mapeamento de GPIOs
 
-O ESP32 DevKit V1 controla quatro motores com **um DRV8833**, além do servo MG90S, do monitor de bateria e dos faróis com sensor LDR. O [guia de conexões elétricas](docs/motrix_electrical_connections.pdf) reúne as ligações para consulta durante a montagem.
+O ESP32 DevKit V1 controla quatro motores com **um DRV8833**, além do servo MG90S, do monitor de bateria e dos faróis com sensor LDR. O [guia de conexões elétricas](docs/motrix_electrical_connections.pdf) reúne as ligações para consulta durante a montagem. Para as entradas do DRV8833, siga a tabela desta revisão.
 
 ## Mapeamento completo do ESP32 DevKit V1
 
 | Componente | Sinal | GPIO | Destino / observação |
 |---|---|---:|---|
-| DRV8833 — Ponte A | AIN1 / IN1 | 25 | Par de motores esquerdos em paralelo |
-| DRV8833 — Ponte A | AIN2 / IN2 | 26 | Par de motores esquerdos em paralelo |
-| DRV8833 — Ponte B | BIN1 / IN3 | 27 | Par de motores direitos em paralelo |
-| DRV8833 — Ponte B | BIN2 / IN4 | 14 | Par de motores direitos em paralelo |
+| DRV8833 — Ponte A | AIN1 / IN1 | 26 | Par de motores esquerdos em paralelo |
+| DRV8833 — Ponte A | AIN2 / IN2 | 27 | Par de motores esquerdos em paralelo |
+| DRV8833 — Ponte B | BIN1 / IN3 | 14 | Par de motores direitos em paralelo |
+| DRV8833 — Ponte B | BIN2 / IN4 | 25 | Par de motores direitos em paralelo |
 | DRV8833 | nSLEEP | 33 | Habilitação comum do driver |
 | Servo MG90S | Sinal PWM | 23 | Alimentação externa; GND comum |
 | Faróis | Gate/entrada do estágio de potência | 22 | Saída lógica ativa em HIGH |

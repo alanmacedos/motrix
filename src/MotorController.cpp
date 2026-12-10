@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <algorithm>
 #include <cstdlib>
 
 #include "MotorController.h"
@@ -16,8 +17,6 @@ namespace
     // made by swapping the leads of that motor before paralleling them.
     constexpr bool LEFT_SIDE_INVERTED = false;
     constexpr bool RIGHT_SIDE_INVERTED = false;
-
-    constexpr int MAX_TURN_REDUCTION_PERCENT = 50;
 
     constexpr uint32_t DRIVER_WAKEUP_TIME_US = 1000;
 
@@ -81,22 +80,29 @@ void MotorController::update(const ControlState &control)
         return;
 
     const int drive = clampPercent(control.throttle - control.reverse);
-    if (drive == 0)
+    const int steering = clampPercent(control.steering);
+    int leftSpeed = drive + steering;
+    int rightSpeed = drive - steering;
+
+    // Scale both sides together to preserve the turn ratio from 06d356b.
+    const int maximum = std::max(abs(leftSpeed), abs(rightSpeed));
+    if (maximum > 100)
+    {
+        leftSpeed = leftSpeed * 100 / maximum;
+        rightSpeed = rightSpeed * 100 / maximum;
+    }
+
+    if (leftSpeed == 0 && rightSpeed == 0)
     {
         stop();
         return;
     }
 
-    const int steering = clampPercent(control.steering);
-    const int duty = drive * static_cast<int>(PWM_MAX_DUTY) / 100;
-    // Truncating the reduction keeps it within the limit at 8-bit resolution.
-    const int innerDuty = duty - duty * abs(steering) * MAX_TURN_REDUCTION_PERCENT / 10000;
-
     setDriverEnabled(true);
     writeSide(MotorPins::LEFT_IN1, MotorPins::LEFT_IN2,
-              steering < 0 ? innerDuty : duty, LEFT_SIDE_INVERTED);
+              leftSpeed, LEFT_SIDE_INVERTED);
     writeSide(MotorPins::RIGHT_IN1, MotorPins::RIGHT_IN2,
-              steering > 0 ? innerDuty : duty, RIGHT_SIDE_INVERTED);
+              rightSpeed, RIGHT_SIDE_INVERTED);
 }
 
 void MotorController::stop()
@@ -124,21 +130,22 @@ void MotorController::setDriverEnabled(bool enabled)
 void MotorController::writeSide(
     uint8_t input1Pin,
     uint8_t input2Pin,
-    int signedDuty,
+    int speedPercent,
     bool inverted)
 {
     if (inverted)
-        signedDuty = -signedDuty;
+        speedPercent = -speedPercent;
 
-    if (signedDuty > 0)
+    const uint32_t duty = abs(speedPercent) * PWM_MAX_DUTY / 100U;
+    if (speedPercent > 0)
     {
         MotrixPwm::write(input2Pin, 0);
-        MotrixPwm::write(input1Pin, signedDuty);
+        MotrixPwm::write(input1Pin, duty);
     }
-    else if (signedDuty < 0)
+    else if (speedPercent < 0)
     {
         MotrixPwm::write(input1Pin, 0);
-        MotrixPwm::write(input2Pin, -signedDuty);
+        MotrixPwm::write(input2Pin, duty);
     }
     else
     {

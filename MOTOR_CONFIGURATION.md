@@ -11,27 +11,15 @@ Cada par de motores recebe o mesmo sinal de velocidade e sentido. Os lados esque
 
 | DRV8833 | Entradas | GPIO ESP32 | Carga conectada |
 |---|---|---:|---|
-| Ponte A | AIN1 / AIN2 | 25 / 26 | Dois motores esquerdos em paralelo |
-| Ponte B | BIN1 / BIN2 | 27 / 14 | Dois motores direitos em paralelo |
+| Ponte A | AIN1 / AIN2 | 26 / 27 | Dois motores esquerdos em paralelo |
+| Ponte B | BIN1 / BIN2 | 14 / 25 | Dois motores direitos em paralelo |
 | Controle | nSLEEP | 33 | Habilitação comum do DRV8833 |
 
 O pino nSLEEP habilita ou coloca o circuito integrado inteiro em baixo consumo. Como há apenas um driver, os dois lados compartilham essa habilitação.
 
-## Teste de bancada com a pinagem de `e54f5b7`
+## Teste de bancada com um driver
 
-O ambiente `drv8833-bancada` usa a mesma ordem de entradas do DRV8833 dianteiro de `e54f5b7`. O firmware continua com um único driver, com a ponte A para o lado esquerdo e a ponte B para o lado direito. Os dois ambientes usam o mesmo controle 4×4 e a mesma assistência diferencial.
-
-O commit antigo chamava a API LEDC do Arduino-ESP32 3.x diretamente. Os dois ambientes compartilham a plataforma atual, que usa o Arduino-ESP32 2.0.17, e a camada `PwmCompat.h` converte cada GPIO em seu canal LEDC nesse core. Assim, a comparação entre os ambientes mantém a mesma implementação do PWM e altera apenas a correspondência entre os GPIOs e as entradas do driver.
-
-| Entrada no módulo | `esp32doit-devkit-v1` | `drv8833-bancada` |
-|---|---:|---:|
-| IN1 / AIN1 | GPIO 25 | GPIO 26 |
-| IN2 / AIN2 | GPIO 26 | GPIO 27 |
-| IN3 / BIN1 | GPIO 27 | GPIO 14 |
-| IN4 / BIN2 | GPIO 14 | GPIO 25 |
-| nSLEEP | GPIO 33 | GPIO 33 |
-
-Confira qual coluna corresponde às ligações de sinal da bancada com a alimentação desligada. Na foto do módulo, `EEP` aparece ao lado de `J1`. Antes de ligar o GPIO 33, confirme que esse terminal é o nSLEEP e que a configuração de `J1` permite controlá-lo pelo GPIO, conforme o [guia elétrico](HARDWARE_CONFIGURATION.md#ligação-dos-motores-ao-drv8833).
+O firmware de referência é o commit `06d356bfb73ed85cc944c27768c5fa334f9bac1d` da branch `development`, testado com um único driver. O código dessa revisão previa dois drivers. Para o módulo único, os ambientes `esp32doit-devkit-v1` e `drv8833-bancada` usam os GPIOs e os canais LEDC do driver dianteiro (0 a 3, na ordem AIN1, AIN2, BIN1, BIN2). Confira a ligação do módulo pela tabela acima.
 
 Selecione a porta da sua ESP32 no lugar de `COM5`, se necessário. Grave a interface em LittleFS se a placa ainda estiver com a interface de outra versão.
 
@@ -46,11 +34,11 @@ pio device monitor -e drv8833-bancada --port COM5
 3. Volte a zero e teste a ré. O PWM deve passar para `IN2` e `IN4`, com `IN1` e `IN3` em nível baixo. Ao apertar STOP ou perder a conexão, as quatro entradas e `nSLEEP` devem voltar a nível baixo.
 4. Se o motor continuar parado, registre os sinais nas entradas e a tensão de VM durante o mesmo comando. Compare essas medições com a corrente na saída para verificar em qual ponto aparece a diferença.
 
-## Tração integral fixa e assistência diferencial
+## Tração integral fixa e controle diferencial
 
-O comando de propulsão é calculado por `throttle - reverse`, limitado ao intervalo de −100 a +100. A tração 4×4 é fixa. Com a direção centralizada, ambos os lados recebem o mesmo PWM. Um comando de direção negativo reduz o lado esquerdo e um positivo reduz o lado direito. O lado externo recebe todo o PWM solicitado. A mesma regra vale em marcha à frente e à ré. Quando o comando líquido de propulsão é zero, o driver entra em repouso.
+Como em `06d356b`, a propulsão é a diferença entre acelerador e ré. O lado esquerdo recebe propulsão mais direção, e o direito recebe propulsão menos direção. Quando a magnitude de um lado passa de 100%, o firmware reduz ambos na mesma proporção até o lado de maior magnitude atingir 100%.
 
-A redução cresce linearmente de 0% a 50% conforme o módulo do comando de direção vai de 0 a 100. Por exemplo, com propulsão de 80% e direção de 60% à esquerda, o PWM fica em aproximadamente 56% à esquerda e 80% à direita. A resolução de 8 bits limita o menor ajuste possível. Esses percentuais descrevem o PWM aplicado. O limite está em `MAX_TURN_REDUCTION_PERCENT`, em `src/MotorController.cpp`. A polaridade de cada lado pode ser invertida por `LEFT_SIDE_INVERTED` ou `RIGHT_SIDE_INVERTED` após teste físico.
+Com aceleração de 80% e direção de −60%, os comandos normalizados são +14% à esquerda e +100% à direita. Com acelerador e ré soltos, direção de +50% produz +50% à esquerda e −50% à direita. Com os três controles em zero, o firmware zera o PWM e coloca o módulo em repouso. A polaridade de cada lado pode ser invertida por `LEFT_SIDE_INVERTED` ou `RIGHT_SIDE_INVERTED` em `src/MotorController.cpp`.
 
 ## PWM e sentido de rotação
 
@@ -106,7 +94,7 @@ O firmware define centro em 90° e limites iniciais em 45°–135°. O PWM opera
 
 ## Diagnóstico
 
-- Monitor Serial: **115200 baud**.
+- Monitor Serial: **9600 baud**.
 - Navegador: ferramentas de desenvolvedor (F12), aba Console.
 - Os logs de firmware incluem `[MOTOR]`, `[CONTROL]`, `[WS]` e `[SAFETY]`.
 - Verifique com multímetro/osciloscópio a alimentação VM, a referência GND e os sinais nas quatro entradas do driver antes de conectar os motores.

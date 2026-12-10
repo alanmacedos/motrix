@@ -7,7 +7,7 @@
 - Verificação do retorno de `ledcAttach` e `ledcWrite` no servo.
 - Estado do servo incluído nas mensagens WebSocket `status` e `ack`.
 - Logs de diagnóstico adicionados ao firmware e ao console do navegador.
-- Monitor Serial configurado para 115200 baud.
+- Monitor Serial configurado para 9600 baud.
 
 ## Parâmetros de comando
 
@@ -25,7 +25,7 @@ A frequência é 50 Hz (período de 20 ms). A faixa foi limitada a 45°–135° 
 2. Se possível, desacoplar temporariamente o braço do servo da articulação da direção, evitando esforço mecânico ou batente.
 3. Confirmar a ligação: fio de sinal do MG90S ao GPIO 23; fio vermelho a uma fonte regulada de 4,8–6,0 V; fio marrom ao GND da fonte.
 4. Interligar o GND da fonte ao GND do ESP32. Não alimentar o servo pelo pino 3V3.
-5. Abrir o Monitor Serial em 115200 baud e reiniciar o ESP32.
+5. Abrir o Monitor Serial em 9600 baud e reiniciar o ESP32.
 6. Procurar `[SERVO] Ready`, que informa GPIO, frequência, ângulo central e pulso calculado.
 7. Conectar à rede Motrix, abrir a interface e pressionar F12 para abrir o Console do navegador.
 8. Mover lentamente o controle de direção. O Console deve mostrar `[MOTRIX][TX]` e `[MOTRIX][RX]`; o Serial deve mostrar `[CONTROL]` quando o valor de direção mudar.
@@ -46,4 +46,4 @@ Os logs confirmam o que o firmware calculou e recebeu; eles não substituem a me
 
 ## Relação entre direção e propulsão
 
-O comando `steering` atua no servo para o esterçamento mecânico e no `MotorController` para a assistência diferencial. Em marcha à frente e à ré, o lado interno da curva recebe uma redução progressiva de até 50% do PWM. Cada ponte H controla os dois motores em paralelo do mesmo lado. O cálculo do diferencial usa o comando recebido pelo WebSocket e independe da calibração do servo.
+O comando `steering` atua no servo para o esterçamento mecânico e no `MotorController` para a assistência diferencial. Com acelerador e ré em zero, esterçar aciona os lados em sentidos opostos. Cada ponte H controla os dois motores em paralelo do mesmo lado. O cálculo do diferencial usa o comando recebido pelo WebSocket e independe da calibração do servo.

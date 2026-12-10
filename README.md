@@ -23,7 +23,7 @@ A arquitetura foi pensada para oferecer uma experiência de pilotagem acessível
 - **Conexão local Wi-Fi:** o ESP32 cria seu próprio ponto de acesso, permitindo operar sem depender de roteador ou internet.
 - **Comunicação em tempo real:** comandos e telemetria trafegam por WebSocket.
 - **Propulsão 4×4 fixa:** um DRV8833 controla os dois motores esquerdos por uma ponte H e os dois direitos pela outra; cada par trabalha em paralelo.
-- **Assistência diferencial:** redução progressiva de até 50% do PWM no lado interno das curvas, em marcha à frente e à ré.
+- **Assistência diferencial:** a direção soma velocidade a um lado e subtrai do outro, inclusive com acelerador e ré soltos.
 - **Monitoramento de bateria:** estimativa percentual e alerta visual de carga baixa.
 - **Direção mecânica:** servo MG90S com limites de curso configurados no firmware.
 - **Direção por inclinação:** possibilidade de controlar o esterçamento pelo sensor de orientação do celular, quando suportado pelo navegador.
@@ -127,7 +127,7 @@ pio run --target uploadfs
 
 A porta serial de upload está configurada em `platformio.ini` e pode ser ajustada para o computador utilizado.
 
-O Monitor Serial do firmware opera a **115200 baud**.
+O Monitor Serial do firmware opera a **9600 baud**.
 
 ## Conectar e pilotar
 
@@ -152,7 +152,7 @@ O ponto de acesso é local e não fornece internet. O DNS wildcard apenas direci
 - [`HARDWARE_CONFIGURATION.md`](HARDWARE_CONFIGURATION.md) — GPIOs, ligações, alimentação e checklist de montagem.
 - [`NETWORK_AND_CONTROL.md`](NETWORK_AND_CONTROL.md) — rede local, DNS, protocolo WebSocket e fail-safe.
 - [`SERVO_DIAGNOSTICS.md`](SERVO_DIAGNOSTICS.md) — parâmetros e diagnóstico do MG90S.
-- [`docs/motrix_electrical_connections.pdf`](docs/motrix_electrical_connections.pdf) — guia de montagem com ligações, GPIOs e verificações elétricas.
+- [`docs/motrix_electrical_connections.pdf`](docs/motrix_electrical_connections.pdf) — guia de montagem. Para as quatro entradas do DRV8833, use a pinagem atualizada em `HARDWARE_CONFIGURATION.md`.
 - `motrix.excalidraw` — esboço histórico da concepção inicial, não representa o firmware atual.
 - Datasheet TI DRV8833: consulte a documentação do fabricante.
 

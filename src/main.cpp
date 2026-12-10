@@ -201,7 +201,7 @@ namespace
 
 void setup()
 {
-    Serial.begin(115200);
+    Serial.begin(MOTRIX_SERIAL_BAUD);
     delay(300);
     Serial.println("\n[MOTRIX] Booting firmware...");
 
