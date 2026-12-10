@@ -27,7 +27,7 @@ Comando `control`:
 }
 ```
 
-- `steering`: −100 (esquerda) a +100 (direita). Comanda o servo e reduz progressivamente o PWM do lado interno em até 50%, em marcha à frente e à ré.
+- `steering` aceita inteiros de −100 a +100 e atua no servo. O painel envia −100, 0 ou +100.
 - `throttle`: 0 a 100.
 - `reverse`: 0 a 100.
 - `lights`: solicitação manual dos faróis.
@@ -40,7 +40,7 @@ A telemetria `status` também inclui `batteryAvailable` (booleano). Quando dispo
 
 ## Segurança de comunicação e orientação do celular
 
-O firmware interrompe os motores após 500 ms sem comandos válidos ou quando o WebSocket desconecta. A interface também zera os controles de propulsão quando perde foco ou fica oculta.
+O firmware interrompe os motores após 500 ms sem comandos válidos ou quando o cliente que controla a propulsão desconecta. Enquanto esse cliente solicita movimento, comandos de controle de outros clientes são ignorados. Qualquer cliente pode enviar `stop`. A interface também zera os controles de propulsão quando perde foco ou fica oculta.
 
 O controle por inclinação usa a API `DeviceOrientationEvent` do navegador, com permissão quando exigida, zona morta e calibração do centro. A disponibilidade do sensor depende do navegador e da política de contexto seguro. Navegadores modernos podem bloquear sensores de orientação em páginas HTTP servidas por IP ou por domínio local. DNS não fornece HTTPS nem um certificado confiável. Nessa situação, a direção manual continua disponível; para habilitar inclinação de forma consistente nos navegadores que exigem contexto seguro será necessário disponibilizar a interface em origem HTTPS confiável ou utilizar uma aplicação nativa/ambiente de origem confiável.
 
@@ -50,4 +50,4 @@ O manifesto e o Service Worker armazenam os arquivos estáticos da interface. A 
 
 ## Logs de diagnóstico
 
-O Monitor Serial opera a 115200 baud. No navegador, abrir as ferramentas de desenvolvedor (F12) e consultar a aba Console. Os prefixos `[MOTRIX][TX]` e `[MOTRIX][RX]` identificam comandos enviados e respostas recebidas.
+O Monitor Serial opera a 9600 baud. No navegador, abrir as ferramentas de desenvolvedor (F12) e consultar a aba Console. Os prefixos `[MOTRIX][TX]` e `[MOTRIX][RX]` identificam comandos enviados e respostas recebidas.

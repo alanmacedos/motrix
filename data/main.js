@@ -90,13 +90,7 @@
     }
 
     function sendEmergencyStop() {
-        elements.throttle.value = '0';
-        elements.reverse.value = '0';
-        elements.steering.value = '0';
-        currentSteering = 0;
-        updateRange(elements.throttle, elements.throttleValue);
-        updateRange(elements.reverse, elements.reverseValue);
-        updateRange(elements.steering, elements.steeringValue);
+        resetDriveControls();
 
         if (socket && socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({ type: 'stop' }));
@@ -185,32 +179,96 @@
         if (shell) shell.style.setProperty('--progress', progress);
     }
 
-    function bindDriveRange(input, output) {
-        let pressed = false;
-        const reset = () => {
-            if (!pressed) return;
-            pressed = false;
-            input.value = '0';
-            updateRange(input, output);
-            sendControl();
-        };
+    function bindDriveRange(input, output, arrows) {
+        const surface = input.parentElement;
+        const vertical = input.classList.contains('vertical-range');
+        const minimum = Number(input.min);
+        const maximum = Number(input.max);
+        const heldKeys = new Map();
+        let pointerId = null;
+        let pointerValue = 0;
+
+        function applyValue() {
+            const previous = input.value;
+            const keyValue = Array.from(heldKeys.values()).reduce((sum, value) => sum + value, 0);
+            input.value = heldKeys.size ? keyValue : pointerValue;
+            if (input.value !== previous) input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        function movePointer(event) {
+            const bounds = input.getBoundingClientRect();
+            const thumbWidth = parseFloat(getComputedStyle(input).getPropertyValue('--thumb-width'));
+            const length = vertical ? bounds.height : bounds.width;
+            const position = vertical ? bounds.bottom - event.clientY : event.clientX - bounds.left;
+            const travel = Math.max(1, length - thumbWidth);
+            const fraction = Math.max(0, Math.min(1, (position - thumbWidth / 2) / travel));
+            pointerValue = minimum + fraction * (maximum - minimum);
+            applyValue();
+        }
+
+        function releasePointer(event) {
+            if (event.pointerId !== pointerId) return;
+            pointerId = null;
+            pointerValue = 0;
+            applyValue();
+        }
+
+        surface.addEventListener('pointerdown', (event) => {
+            if (input.disabled || event.button !== 0 || pointerId !== null) return;
+            event.preventDefault();
+            if (event.pointerType !== 'mouse') surface.setPointerCapture(event.pointerId);
+            pointerId = event.pointerId;
+            movePointer(event);
+        });
+        window.addEventListener('pointermove', (event) => {
+            if (event.pointerId !== pointerId) return;
+            if (event.buttons === 0) releasePointer(event);
+            else movePointer(event);
+        });
+        window.addEventListener('pointerup', releasePointer, true);
+        window.addEventListener('pointercancel', releasePointer, true);
+        surface.addEventListener('lostpointercapture', releasePointer);
+        window.addEventListener('pointerout', (event) => {
+            if (event.pointerType === 'mouse' && !event.relatedTarget) releasePointer(event);
+        });
+
+        window.addEventListener('keydown', (event) => {
+            if (input.disabled || event.ctrlKey || event.altKey || event.metaKey) return;
+            let value = arrows[event.key];
+            if (value === undefined && event.target === input) {
+                if (event.key === 'Home' || event.key === 'PageDown') value = minimum;
+                if (event.key === 'End' || event.key === 'PageUp') value = maximum;
+            }
+            if (typeof value !== 'number') return;
+            event.preventDefault();
+            if (event.repeat || heldKeys.has(event.key)) return;
+            heldKeys.set(event.key, value);
+            applyValue();
+        });
+        window.addEventListener('keyup', (event) => {
+            if (!heldKeys.delete(event.key)) return;
+            event.preventDefault();
+            applyValue();
+        });
 
         input.addEventListener('input', () => {
+            if (input === elements.steering) currentSteering = Number(input.value);
             updateRange(input, output);
             sendControl();
         });
-        input.addEventListener('pointerdown', () => { pressed = true; });
-        input.addEventListener('keydown', (event) => {
-            if (event.key.startsWith('Arrow') || event.key === ' ') pressed = true;
-        });
-        input.addEventListener('keyup', reset);
-        input.addEventListener('blur', reset);
-        window.addEventListener('pointerup', reset);
-        window.addEventListener('pointercancel', reset);
         updateRange(input, output);
+        return () => {
+            heldKeys.clear();
+            pointerValue = 0;
+            if (pointerId !== null && surface.hasPointerCapture(pointerId)) {
+                surface.releasePointerCapture(pointerId);
+            }
+            pointerId = null;
+        };
     }
 
     function setSteeringMode(mode) {
+        clearSteeringPress();
         steeringMode = mode;
         const isTilt = mode === 'tilt';
         elements.manualMode.setAttribute('aria-pressed', String(!isTilt));
@@ -270,40 +328,15 @@
 
         const deadZone = 2.5;
         const tilt = latestGamma - gammaCenter;
-        const correctedTilt = Math.abs(tilt) < deadZone
-            ? 0
-            : Math.sign(tilt) * (Math.abs(tilt) - deadZone);
-        currentSteering = Math.round(Math.max(-100, Math.min(100, correctedTilt / 22.5 * 100)));
+        currentSteering = Math.abs(tilt) <= deadZone ? 0 : Math.sign(tilt) * 100;
         elements.steering.value = String(currentSteering);
         elements.steeringValue.textContent = `${currentSteering}%`;
         elements.tiltStatus.textContent = `Inclinação: ${Math.round(tilt)}°`;
     }
 
-    let steeringPressed = false;
-    const resetManualSteering = () => {
-        if (!steeringPressed || steeringMode !== 'manual') return;
-        steeringPressed = false;
-        elements.steering.value = '0';
-        currentSteering = 0;
-        updateRange(elements.steering, elements.steeringValue);
-        sendControl();
-    };
-
-    elements.steering.addEventListener('input', () => {
-        if (steeringMode !== 'manual') return;
-        currentSteering = Number(elements.steering.value);
-        updateRange(elements.steering, elements.steeringValue);
-        sendControl();
+    const clearSteeringPress = bindDriveRange(elements.steering, elements.steeringValue, {
+        ArrowLeft: -100, ArrowRight: 100
     });
-    elements.steering.addEventListener('pointerdown', () => { steeringPressed = true; });
-    elements.steering.addEventListener('keydown', (event) => {
-        if (event.key.startsWith('Arrow') || event.key === ' ') steeringPressed = true;
-    });
-    elements.steering.addEventListener('keyup', resetManualSteering);
-    elements.steering.addEventListener('blur', resetManualSteering);
-    window.addEventListener('pointerup', resetManualSteering);
-    window.addEventListener('pointercancel', resetManualSteering);
-
     elements.manualMode.addEventListener('click', () => setSteeringMode('manual'));
     elements.tiltMode.addEventListener('click', enableTiltControl);
     elements.calibrateTilt.addEventListener('click', () => {
@@ -319,8 +352,8 @@
         }
     });
 
-    bindDriveRange(elements.throttle, elements.throttleValue);
-    bindDriveRange(elements.reverse, elements.reverseValue);
+    const clearThrottlePress = bindDriveRange(elements.throttle, elements.throttleValue, { ArrowUp: 100 });
+    const clearReversePress = bindDriveRange(elements.reverse, elements.reverseValue, { ArrowDown: 100 });
 
     elements.lightsToggle.addEventListener('click', () => {
         manualLightsRequest = !manualLightsRequest;
@@ -329,18 +362,37 @@
     });
 
     elements.emergencyStop.addEventListener('click', sendEmergencyStop);
+    elements.emergencyStop.addEventListener('touchstart', (event) => {
+        event.preventDefault();
+        sendEmergencyStop();
+    }, { passive: false });
 
-    function releaseDriveControls() {
+    for (const eventName of ['selectstart', 'copy', 'contextmenu', 'dragstart', 'gesturestart', 'gesturechange']) {
+        document.addEventListener(eventName, (event) => event.preventDefault());
+    }
+    document.addEventListener('wheel', (event) => {
+        if (event.ctrlKey) event.preventDefault();
+    }, { passive: false });
+
+    function resetDriveControls() {
+        clearThrottlePress();
+        clearReversePress();
+        clearSteeringPress();
         elements.throttle.value = '0';
         elements.reverse.value = '0';
         updateRange(elements.throttle, elements.throttleValue);
         updateRange(elements.reverse, elements.reverseValue);
         currentSteering = 0;
         elements.steering.value = '0';
-        elements.steeringValue.textContent = '0%';
+        updateRange(elements.steering, elements.steeringValue);
+    }
+
+    function releaseDriveControls() {
+        resetDriveControls();
         sendControl();
     }
 
+    window.addEventListener('pagehide', releaseDriveControls);
     window.addEventListener('blur', releaseDriveControls);
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) releaseDriveControls();

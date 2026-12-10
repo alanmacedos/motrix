@@ -1,5 +1,4 @@
 #include <Arduino.h>
-#include <cstdlib>
 
 #include "MotorController.h"
 #include "MotorPins.h"
@@ -10,14 +9,15 @@ namespace
     constexpr uint32_t PWM_FREQUENCY = 20000;
     constexpr uint8_t PWM_RESOLUTION = 8;
     constexpr uint32_t PWM_MAX_DUTY = (1U << PWM_RESOLUTION) - 1U;
+    // Initial bench setting for breaking away from rest at a low throttle.
+    constexpr int MIN_DRIVE_DUTY_PERCENT = 25;
+    constexpr int MIN_DRIVE_DUTY = PWM_MAX_DUTY * MIN_DRIVE_DUTY_PERCENT / 100;
 
     // Set true only if both motors on the corresponding side require
     // their polarity reversed together. Individual correction must be
     // made by swapping the leads of that motor before paralleling them.
     constexpr bool LEFT_SIDE_INVERTED = false;
     constexpr bool RIGHT_SIDE_INVERTED = false;
-
-    constexpr int MAX_TURN_REDUCTION_PERCENT = 50;
 
     constexpr uint32_t DRIVER_WAKEUP_TIME_US = 1000;
 
@@ -87,16 +87,13 @@ void MotorController::update(const ControlState &control)
         return;
     }
 
-    const int steering = clampPercent(control.steering);
     const int duty = drive * static_cast<int>(PWM_MAX_DUTY) / 100;
-    // Truncating the reduction keeps it within the limit at 8-bit resolution.
-    const int innerDuty = duty - duty * abs(steering) * MAX_TURN_REDUCTION_PERCENT / 10000;
 
     setDriverEnabled(true);
     writeSide(MotorPins::LEFT_IN1, MotorPins::LEFT_IN2,
-              steering < 0 ? innerDuty : duty, LEFT_SIDE_INVERTED);
+              duty, LEFT_SIDE_INVERTED);
     writeSide(MotorPins::RIGHT_IN1, MotorPins::RIGHT_IN2,
-              steering > 0 ? innerDuty : duty, RIGHT_SIDE_INVERTED);
+              duty, RIGHT_SIDE_INVERTED);
 }
 
 void MotorController::stop()
@@ -133,12 +130,12 @@ void MotorController::writeSide(
     if (signedDuty > 0)
     {
         MotrixPwm::write(input2Pin, 0);
-        MotrixPwm::write(input1Pin, signedDuty);
+        MotrixPwm::write(input1Pin, max(signedDuty, MIN_DRIVE_DUTY));
     }
     else if (signedDuty < 0)
     {
         MotrixPwm::write(input1Pin, 0);
-        MotrixPwm::write(input2Pin, -signedDuty);
+        MotrixPwm::write(input2Pin, max(-signedDuty, MIN_DRIVE_DUTY));
     }
     else
     {

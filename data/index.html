@@ -3,7 +3,7 @@
 <head>
 
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#101112">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -40,9 +40,9 @@
 
         <button class="install-button" id="installButton" type="button" hidden>Instalar</button>
       
-        <a class="brand" href="#inicio" aria-label="Motrix"><img src="./images/icon-motrix-192.png" alt="Motrix"></a>
       </div>
 
+      <a class="brand" href="#inicio" aria-label="Motrix"><img src="./images/icon-motrix-192.png" alt="M do Motrix" draggable="false"></a>
     </header>
 
     <section class="control-deck" id="inicio" aria-label="Controles do Motrix">
@@ -63,7 +63,7 @@
           <div class="steering-range">
 
             <span class="range-caption" aria-hidden="true">ESQ.</span>
-            <input class="horizontal-range" id="steering" type="range" min="-100" max="100" value="0" aria-label="Direção, esquerda a direita">
+            <input class="horizontal-range" id="steering" type="range" step="100" min="-100" max="100" value="0" aria-label="Direção, esquerda a direita">
             <span class="range-caption" aria-hidden="true">DIR.</span>
           
           </div>
@@ -76,7 +76,7 @@
             <button class="calibrate-button" id="calibrateTilt" type="button" hidden>Calibrar centro</button>
             <span id="tiltStatus" role="status">Direção manual ativa</span>
           </div>
-          <p class="control-hint">Deslize para virar ou utilize a inclinação do celular</p>
+          <p class="control-hint">← → direção · ↑ acelera · ↓ ré</p>
 
         </section>
 

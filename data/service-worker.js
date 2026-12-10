@@ -1,4 +1,4 @@
-const CACHE_NAME = 'motrix-shell-v8';
+const CACHE_NAME = 'motrix-shell-v11';
 const APP_SHELL = [
   './',
   './index.html',

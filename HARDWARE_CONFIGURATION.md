@@ -40,7 +40,7 @@ Não alimente motores, servo ou faróis pelos GPIOs do ESP32. Use fontes e está
 - Alimentação positiva: fonte regulada externa compatível com o servo.
 - GND: referência comum entre fonte e ESP32.
 - Não alimentar o servo pelo pino 3V3 do ESP32.
-- O firmware inicia no centro lógico de 90° e limita a direção a 45°–135° (aproximadamente 1.250–1.750 µs).
+- Na inicialização o servo recebe 1.500 µs. Os pulsos dos comandos de direção estão em [SERVO_DIAGNOSTICS.md](SERVO_DIAGNOSTICS.md).
 
 A fonte deve suportar os picos de corrente do servo sem provocar queda de tensão ou reinicialização do ESP32. Respeite a especificação do MG90S utilizado.
 

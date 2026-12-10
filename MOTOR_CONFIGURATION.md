@@ -7,7 +7,7 @@ O Motrix utiliza **um único módulo DRV8833** para comandar os quatro motores D
 - **Ponte A (AIN1/AIN2):** os dois motores do lado esquerdo, ligados em paralelo.
 - **Ponte B (BIN1/BIN2):** os dois motores do lado direito, ligados em paralelo.
 
-Cada par de motores recebe o mesmo sinal de velocidade e sentido. Os lados esquerdo e direito são controlados independentemente. O servo MG90S continua realizando o esterçamento mecânico, com auxílio diferencial dos motores.
+As pontes recebem o mesmo comando de sentido e PWM. O servo MG90S realiza o esterçamento mecânico.
 
 | DRV8833 | Entradas | GPIO ESP32 | Carga conectada |
 |---|---|---:|---|
@@ -19,7 +19,7 @@ O pino nSLEEP habilita ou coloca o circuito integrado inteiro em baixo consumo. 
 
 ## Teste de bancada com a pinagem de `e54f5b7`
 
-O ambiente `drv8833-bancada` usa a mesma ordem de entradas do DRV8833 dianteiro de `e54f5b7`. O firmware continua com um único driver, com a ponte A para o lado esquerdo e a ponte B para o lado direito. Os dois ambientes usam o mesmo controle 4×4 e a mesma assistência diferencial.
+O ambiente `drv8833-bancada` usa a mesma ordem de entradas do DRV8833 dianteiro de `e54f5b7`. O firmware continua com um único driver, com a ponte A para o lado esquerdo e a ponte B para o lado direito. Os dois ambientes usam o mesmo controle 4×4 com PWM igual nas duas pontes.
 
 O commit antigo chamava a API LEDC do Arduino-ESP32 3.x diretamente. Os dois ambientes compartilham a plataforma atual, que usa o Arduino-ESP32 2.0.17, e a camada `PwmCompat.h` converte cada GPIO em seu canal LEDC nesse core. Assim, a comparação entre os ambientes mantém a mesma implementação do PWM e altera apenas a correspondência entre os GPIOs e as entradas do driver.
 
@@ -46,11 +46,11 @@ pio device monitor -e drv8833-bancada --port COM5
 3. Volte a zero e teste a ré. O PWM deve passar para `IN2` e `IN4`, com `IN1` e `IN3` em nível baixo. Ao apertar STOP ou perder a conexão, as quatro entradas e `nSLEEP` devem voltar a nível baixo.
 4. Se o motor continuar parado, registre os sinais nas entradas e a tensão de VM durante o mesmo comando. Compare essas medições com a corrente na saída para verificar em qual ponto aparece a diferença.
 
-## Tração integral fixa e assistência diferencial
+## Tração integral com PWM comum
 
-O comando de propulsão é calculado por `throttle - reverse`, limitado ao intervalo de −100 a +100. A tração 4×4 é fixa. Com a direção centralizada, ambos os lados recebem o mesmo PWM. Um comando de direção negativo reduz o lado esquerdo e um positivo reduz o lado direito. O lado externo recebe todo o PWM solicitado. A mesma regra vale em marcha à frente e à ré. Quando o comando líquido de propulsão é zero, o driver entra em repouso.
+O firmware calcula um único comando de propulsão com `throttle - reverse`, limitado a −100…+100. O sinal determina o sentido. O valor absoluto determina o duty de 8 bits aplicado às duas pontes. Para qualquer comando diferente de zero, o mínimo de partida é 63/255 (aproximadamente 25%). Com comando zero, as quatro entradas ficam em LOW e o driver entra em repouso.
 
-A redução cresce linearmente de 0% a 50% conforme o módulo do comando de direção vai de 0 a 100. Por exemplo, com propulsão de 80% e direção de 60% à esquerda, o PWM fica em aproximadamente 56% à esquerda e 80% à direita. A resolução de 8 bits limita o menor ajuste possível. Esses percentuais descrevem o PWM aplicado. O limite está em `MAX_TURN_REDUCTION_PERCENT`, em `src/MotorController.cpp`. A polaridade de cada lado pode ser invertida por `LEFT_SIDE_INVERTED` ou `RIGHT_SIDE_INVERTED` após teste físico.
+Para conferir em bancada, mantenha a aceleração em 80% e alterne a direção entre −100, 0 e +100. As duas pontes devem manter 204/255 em todas as posições. Repita em ré e confira o mesmo duty nas entradas opostas. A rotação física de cada roda depende da carga e do motor. Os ajustes `LEFT_SIDE_INVERTED` e `RIGHT_SIDE_INVERTED` compensam a polaridade da montagem.
 
 ## PWM e sentido de rotação
 
@@ -74,7 +74,7 @@ O datasheet TI SLVSAR1E informa:
 
 Como dois motores estão em paralelo em cada ponte, a corrente da ponte é a soma das correntes dos dois motores. Verifique a corrente de partida e, principalmente, a corrente de bloqueio (stall) de cada motor. A soma não pode exceder os limites do componente/módulo. Não presuma que um módulo breakout suporta a corrente máxima do CI sem verificar seu encapsulamento, cobre, dissipação e componentes.
 
-O datasheet também mostra uma opção de ligar as duas pontes em paralelo para aumentar a capacidade de corrente. **Essa topologia não é utilizada no Motrix**, pois precisamos manter controle independente dos lados esquerdo e direito.
+As saídas das pontes A e B permanecem em circuitos separados, uma para cada par de motores.
 
 ### Conexões auxiliares do DRV8833
 
@@ -94,7 +94,7 @@ Não replique conexões de pinos de um encapsulamento diretamente em outro: a nu
 |---|---:|
 | PWM do MG90S | 23 |
 
-O firmware define centro em 90° e limites iniciais em 45°–135°. O PWM opera a 50 Hz; os pulsos calculados ficam aproximadamente entre 1.250 e 1.750 µs. Alimente o servo por uma fonte regulada externa adequada, com GND comum ao ESP32. Não alimente o servo pelo pino 3V3 do ESP32. Valide os limites mecanicamente com as rodas suspensas.
+O servo opera a 50 Hz. A calibração e os pulsos correspondentes estão em [SERVO_DIAGNOSTICS.md](SERVO_DIAGNOSTICS.md). Alimente o servo por uma fonte regulada externa adequada, com GND comum ao ESP32. Não alimente o servo pelo pino 3V3 do ESP32. Valide os limites mecanicamente com as rodas suspensas.
 
 ## Segurança
 
@@ -106,7 +106,7 @@ O firmware define centro em 90° e limites iniciais em 45°–135°. O PWM opera
 
 ## Diagnóstico
 
-- Monitor Serial: **115200 baud**.
+- Monitor Serial: **9600 baud**.
 - Navegador: ferramentas de desenvolvedor (F12), aba Console.
 - Os logs de firmware incluem `[MOTOR]`, `[CONTROL]`, `[WS]` e `[SAFETY]`.
 - Verifique com multímetro/osciloscópio a alimentação VM, a referência GND e os sinais nas quatro entradas do driver antes de conectar os motores.

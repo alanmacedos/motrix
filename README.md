@@ -22,8 +22,7 @@ A arquitetura foi pensada para oferecer uma experiência de pilotagem acessível
 - **Pilotagem pelo navegador:** painel web responsivo, sem aplicativo proprietário obrigatório.
 - **Conexão local Wi-Fi:** o ESP32 cria seu próprio ponto de acesso, permitindo operar sem depender de roteador ou internet.
 - **Comunicação em tempo real:** comandos e telemetria trafegam por WebSocket.
-- **Propulsão 4×4 fixa:** um DRV8833 controla os dois motores esquerdos por uma ponte H e os dois direitos pela outra; cada par trabalha em paralelo.
-- **Assistência diferencial:** redução progressiva de até 50% do PWM no lado interno das curvas, em marcha à frente e à ré.
+- **Propulsão 4×4 fixa:** um DRV8833 controla os dois motores esquerdos por uma ponte H e os dois direitos pela outra; cada par trabalha em paralelo. As duas pontes recebem o mesmo PWM em reta, curva e ré.
 - **Monitoramento de bateria:** estimativa percentual e alerta visual de carga baixa.
 - **Direção mecânica:** servo MG90S com limites de curso configurados no firmware.
 - **Direção por inclinação:** possibilidade de controlar o esterçamento pelo sensor de orientação do celular, quando suportado pelo navegador.
@@ -127,7 +126,7 @@ pio run --target uploadfs
 
 A porta serial de upload está configurada em `platformio.ini` e pode ser ajustada para o computador utilizado.
 
-O Monitor Serial do firmware opera a **115200 baud**.
+O Monitor Serial do firmware opera a **9600 baud**.
 
 ## Conectar e pilotar
 
@@ -136,19 +135,21 @@ O Monitor Serial do firmware opera a **115200 baud**.
 3. Abra `http://motrix.com`. Se o redirecionamento local não funcionar, acesse `http://192.168.4.1`.
 4. Aguarde o indicador de conexão e utilize os controles de direção, aceleração, ré e faróis; a tração é sempre 4×4.
 
+No notebook, segure ↑ para avançar ou ↓ para dar ré a 100%. Em direção manual, ← e → esterçam enquanto pressionadas. No celular, direção e aceleração aceitam toques simultâneos. Ao soltar uma tecla ou uma barra, aquele controle volta a zero. O painel envia direção em três posições (−100, 0 e +100).
+
 O ponto de acesso é local e não fornece internet. O DNS wildcard apenas direciona os nomes consultados para o ESP32 enquanto o dispositivo estiver conectado à rede Motrix.
 
 ## Segurança e validação
 
 - A parada de emergência interrompe a propulsão e centraliza a direção.
-- O firmware interrompe a propulsão ao detectar desconexão WebSocket ou ausência de comandos válidos por 500 ms.
+- O firmware interrompe a propulsão ao detectar desconexão do cliente que controla a propulsão ou ausência de comandos válidos por 500 ms.
 - Faça a primeira energização com o veículo suspenso e os controles em neutro.
 - Confira sentido de rotação, corrente, temperatura dos drivers, alimentação do servo e estabilidade do ESP32 antes de testar no chão.
 - A direção por inclinação depende do suporte do navegador à API `DeviceOrientationEvent`. Alguns navegadores exigem contexto HTTPS seguro; o ponto de acesso local HTTP não fornece, por si só, certificado confiável.
 
 ## Documentação técnica
 
-- [`MOTOR_CONFIGURATION.md`](MOTOR_CONFIGURATION.md) — arquitetura do DRV8833, tração fixa, assistência diferencial, PWM, limites elétricos e direção.
+- [`MOTOR_CONFIGURATION.md`](MOTOR_CONFIGURATION.md) — arquitetura do DRV8833, tração fixa, PWM comum às quatro rodas, limites elétricos e direção.
 - [`HARDWARE_CONFIGURATION.md`](HARDWARE_CONFIGURATION.md) — GPIOs, ligações, alimentação e checklist de montagem.
 - [`NETWORK_AND_CONTROL.md`](NETWORK_AND_CONTROL.md) — rede local, DNS, protocolo WebSocket e fail-safe.
 - [`SERVO_DIAGNOSTICS.md`](SERVO_DIAGNOSTICS.md) — parâmetros e diagnóstico do MG90S.

@@ -7,17 +7,18 @@
 - Verificação do retorno de `ledcAttach` e `ledcWrite` no servo.
 - Estado do servo incluído nas mensagens WebSocket `status` e `ack`.
 - Logs de diagnóstico adicionados ao firmware e ao console do navegador.
-- Monitor Serial configurado para 115200 baud.
+- Monitor Serial configurado para 9600 baud.
 
 ## Parâmetros de comando
 
 | Comando de direção | Ângulo lógico | Pulso PWM |
 |---:|---:|---:|
 | -100% | 45° | aproximadamente 1250 µs |
-| 0% | 90° | aproximadamente 1500 µs |
-| +100% | 135° | aproximadamente 1750 µs |
+| 0% pelo painel | 127° | aproximadamente 1705 µs |
+| Inicialização / parada de emergência | 90° | 1500 µs |
+| +100% | 210° | aproximadamente 2166 µs |
 
-A frequência é 50 Hz (período de 20 ms). A faixa foi limitada a 45°–135° para evitar usar todo o curso nominal do servo sem antes validar a geometria da direção. O datasheet informa 1.000 µs, 1.500 µs e 2.000 µs como referências de extremo, centro e extremo.
+A frequência é 50 Hz. Os ângulos da tabela são valores lógicos do firmware. O curso mecânico depende da montagem. Valide os extremos antes de acoplar o braço do servo.
 
 ## Procedimento de teste
 
@@ -25,12 +26,12 @@ A frequência é 50 Hz (período de 20 ms). A faixa foi limitada a 45°–135° 
 2. Se possível, desacoplar temporariamente o braço do servo da articulação da direção, evitando esforço mecânico ou batente.
 3. Confirmar a ligação: fio de sinal do MG90S ao GPIO 23; fio vermelho a uma fonte regulada de 4,8–6,0 V; fio marrom ao GND da fonte.
 4. Interligar o GND da fonte ao GND do ESP32. Não alimentar o servo pelo pino 3V3.
-5. Abrir o Monitor Serial em 115200 baud e reiniciar o ESP32.
+5. Abrir o Monitor Serial em 9600 baud e reiniciar o ESP32.
 6. Procurar `[SERVO] Ready`, que informa GPIO, frequência, ângulo central e pulso calculado.
 7. Conectar à rede Motrix, abrir a interface e pressionar F12 para abrir o Console do navegador.
 8. Mover lentamente o controle de direção. O Console deve mostrar `[MOTRIX][TX]` e `[MOTRIX][RX]`; o Serial deve mostrar `[CONTROL]` quando o valor de direção mudar.
 9. Confirmar o estado recebido: `servoInitialized=true`, ângulo lógico e largura de pulso.
-10. Se os valores mudarem no software mas o servo não se mover, medir o GPIO 23 com osciloscópio ou analisador lógico. Espera-se PWM de 50 Hz, com pulsos próximos de 1.500 µs no centro, 1.250 µs em -100% e 1.750 µs em +100%.
+10. Se os valores mudarem no software mas o servo não se mover, medir o GPIO 23 com osciloscópio ou analisador lógico. Espera-se PWM de 50 Hz, com pulsos próximos de 1.705 µs no comando 0%, 1.250 µs em −100% e 2.166 µs em +100%.
 
 ## Como interpretar
 
@@ -46,4 +47,4 @@ Os logs confirmam o que o firmware calculou e recebeu; eles não substituem a me
 
 ## Relação entre direção e propulsão
 
-O comando `steering` atua no servo para o esterçamento mecânico e no `MotorController` para a assistência diferencial. Em marcha à frente e à ré, o lado interno da curva recebe uma redução progressiva de até 50% do PWM. Cada ponte H controla os dois motores em paralelo do mesmo lado. O cálculo do diferencial usa o comando recebido pelo WebSocket e independe da calibração do servo.
+O servo executa o esterçamento. A propulsão mantém o mesmo sentido lógico e duty nas duas pontes em qualquer posição da direção.

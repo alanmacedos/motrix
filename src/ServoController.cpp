@@ -10,7 +10,7 @@ namespace
 
     constexpr int SERVO_CENTER_DEGREES = 90;
     constexpr int SERVO_MIN_DEGREES = 45;
-    constexpr int SERVO_MAX_DEGREES = 135;
+    constexpr int SERVO_MAX_DEGREES = 210;
 
     // MG90S datasheet: 1.0 ms = left, 1.5 ms = center, 2.0 ms = right.
     constexpr uint16_t SERVO_MIN_PULSE_US = 1000;
@@ -70,8 +70,6 @@ void ServoController::writeAngle(int angle)
 {
     angle = constrain(angle, SERVO_MIN_DEGREES, SERVO_MAX_DEGREES);
 
-    // The mechanical steering range is limited to 45..135 degrees.
-    // This produces approximately 1.25..1.75 ms pulses, centered at 1.5 ms.
     const uint16_t pulse = static_cast<uint16_t>(
         map(angle, 0, 180, SERVO_MIN_PULSE_US, SERVO_MAX_PULSE_US));
 

@@ -20,6 +20,7 @@ namespace
     constexpr uint16_t DNS_PORT = 53;
     constexpr uint32_t COMMAND_TIMEOUT_MS = 500;
     constexpr uint32_t STATUS_INTERVAL_MS = 500;
+    constexpr int NO_PROPULSION_CLIENT = -1;
 
     const IPAddress ACCESS_POINT_IP(192, 168, 4, 1);
     const IPAddress ACCESS_POINT_MASK(255, 255, 255, 0);
@@ -37,7 +38,20 @@ namespace
     uint32_t lastStatusTime = 0;
     bool hasReceivedCommand = false;
     bool timeoutActive = true;
+    int propulsionClient = NO_PROPULSION_CLIENT;
     int lastLoggedSteering = 999;
+
+    void stopMotion()
+    {
+        currentControl.throttle = 0;
+        currentControl.reverse = 0;
+        currentControl.steering = 0;
+        motorController.stop();
+        servoController.center();
+        hasReceivedCommand = false;
+        timeoutActive = true;
+        propulsionClient = NO_PROPULSION_CLIENT;
+    }
 
     void sendStatus(uint8_t clientNumber)
     {
@@ -99,19 +113,15 @@ namespace
         switch (type)
         {
         case WStype_DISCONNECTED:
+            if (propulsionClient != NO_PROPULSION_CLIENT && propulsionClient != clientNumber)
+                break;
+
             Serial.printf("[WS] Client %u disconnected; centering steering\n", clientNumber);
-            motorController.stop();
-            servoController.center();
-            hasReceivedCommand = false;
-            timeoutActive = true;
-            currentControl.throttle = 0;
-            currentControl.reverse = 0;
-            currentControl.steering = 0;
+            stopMotion();
             break;
 
         case WStype_CONNECTED:
             Serial.printf("[WS] Client %u connected\n", clientNumber);
-            motorController.stop();
             sendStatus(clientNumber);
             break;
 
@@ -128,14 +138,8 @@ namespace
             const char *messageType = doc["type"] | "";
             if (strcmp(messageType, "stop") == 0)
             {
-                currentControl.throttle = 0;
-                currentControl.reverse = 0;
-                currentControl.steering = 0;
-                motorController.stop();
-                servoController.center();
+                stopMotion();
                 Serial.println("[CONTROL] Emergency stop received; steering centered.");
-                hasReceivedCommand = false;
-                timeoutActive = true;
                 sendAck(clientNumber, "Emergency stop applied");
                 break;
             }
@@ -144,6 +148,9 @@ namespace
                 sendAck(clientNumber, "Unknown message type");
                 break;
             }
+
+            if (propulsionClient != NO_PROPULSION_CLIENT && propulsionClient != clientNumber)
+                break;
 
             if (!doc["steering"].is<int>() ||
                 !doc["throttle"].is<int>() ||
@@ -166,6 +173,8 @@ namespace
                 break;
             }
 
+            // Idle clients must not overwrite motion from the active controller.
+            propulsionClient = throttle != reverse ? clientNumber : NO_PROPULSION_CLIENT;
             currentControl.steering = steering;
             currentControl.throttle = throttle;
             currentControl.reverse = reverse;
@@ -201,7 +210,7 @@ namespace
 
 void setup()
 {
-    Serial.begin(115200);
+    Serial.begin(9600);
     delay(300);
     Serial.println("\n[MOTRIX] Booting firmware...");
 
@@ -277,13 +286,7 @@ void loop()
         millis() - lastCommandTime > COMMAND_TIMEOUT_MS &&
         !timeoutActive)
     {
-        timeoutActive = true;
-        hasReceivedCommand = false;
-        currentControl.throttle = 0;
-        currentControl.reverse = 0;
-        currentControl.steering = 0;
-        motorController.stop();
-        servoController.center();
+        stopMotion();
         Serial.println("[SAFETY] Command timeout: propulsion stopped and steering centered.");
     }
 
