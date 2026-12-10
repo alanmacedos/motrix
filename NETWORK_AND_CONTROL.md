@@ -27,7 +27,7 @@ Comando `control`:
 }
 ```
 
-- `steering` aceita inteiros de −100 a +100 e atua no servo. O painel envia −100, 0 ou +100.
+- `steering` aceita inteiros de −100 a +100 e atua no servo. O painel envia −100, −50, 0, +50 ou +100.
 - `throttle`: 0 a 100.
 - `reverse`: 0 a 100.
 - `lights`: solicitação manual dos faróis.
@@ -42,7 +42,7 @@ A telemetria `status` também inclui `batteryAvailable` (booleano). Quando dispo
 
 O firmware interrompe os motores após 500 ms sem comandos válidos ou quando o cliente que controla a propulsão desconecta. Enquanto esse cliente solicita movimento, comandos de controle de outros clientes são ignorados. Qualquer cliente pode enviar `stop`. A interface também zera os controles de propulsão quando perde foco ou fica oculta.
 
-O controle por inclinação usa a API `DeviceOrientationEvent` do navegador, com permissão quando exigida, zona morta e calibração do centro. A disponibilidade do sensor depende do navegador e da política de contexto seguro. Navegadores modernos podem bloquear sensores de orientação em páginas HTTP servidas por IP ou por domínio local. DNS não fornece HTTPS nem um certificado confiável. Nessa situação, a direção manual continua disponível; para habilitar inclinação de forma consistente nos navegadores que exigem contexto seguro será necessário disponibilizar a interface em origem HTTPS confiável ou utilizar uma aplicação nativa/ambiente de origem confiável.
+O controle por inclinação usa a API `DeviceOrientationEvent` do navegador, com permissão quando exigida, calibração do centro e zona morta de ±2,5°. Fora dessa zona, o painel aplica 50% no sentido da inclinação e passa a 100% a partir de 15° em relação ao centro. A disponibilidade do sensor depende do navegador e da política de contexto seguro. Navegadores modernos podem bloquear sensores de orientação em páginas HTTP servidas por IP ou por domínio local. DNS não fornece HTTPS nem um certificado confiável. Nessa situação, a direção manual continua disponível; para habilitar inclinação de forma consistente nos navegadores que exigem contexto seguro será necessário disponibilizar a interface em origem HTTPS confiável ou utilizar uma aplicação nativa/ambiente de origem confiável.
 
 ## PWA
 

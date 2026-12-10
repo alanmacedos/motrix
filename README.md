@@ -137,7 +137,7 @@ O Monitor Serial do firmware opera a **9600 baud**.
 3. Abra `http://motrix.com`. Se o redirecionamento local não funcionar, acesse `http://192.168.4.1`.
 4. Aguarde o indicador de conexão e utilize os controles de direção, aceleração, ré e faróis; a tração é sempre 4×4.
 
-No notebook, segure ↑ para avançar ou ↓ para dar ré a 100%. Em direção manual, ← e → esterçam enquanto pressionadas. No celular, direção e aceleração aceitam toques simultâneos. Ao soltar uma tecla ou uma barra, aquele controle volta a zero. O painel envia direção em três posições (−100, 0 e +100).
+No notebook, segure ↑ para avançar ou ↓ para dar ré a 100%. Em direção manual, ← e → esterçam a 100% enquanto pressionadas. Segure Shift junto com a seta para esterçar a 50%. No celular, direção e aceleração aceitam toques simultâneos. Ao soltar uma tecla ou uma barra, aquele controle volta a zero. O painel envia direção em cinco posições (−100, −50, 0, +50 e +100).
 
 O ponto de acesso é local e não fornece internet. O DNS wildcard apenas direciona os nomes consultados para o ESP32 enquanto o dispositivo estiver conectado à rede Motrix.
 

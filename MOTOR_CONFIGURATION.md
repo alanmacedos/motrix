@@ -50,7 +50,7 @@ pio device monitor -e drv8833-bancada --port COM5
 
 O firmware calcula um único comando de propulsão com `throttle - reverse`, limitado a −100…+100. O sinal determina o sentido. O valor absoluto determina o duty de 8 bits aplicado às duas pontes. Para qualquer comando diferente de zero, o mínimo de partida é 63/255 (aproximadamente 25%). Com comando zero, as quatro entradas ficam em LOW e o driver entra em repouso.
 
-Para conferir em bancada, mantenha a aceleração em 80% e alterne a direção entre −100, 0 e +100. As duas pontes devem manter 204/255 em todas as posições. Repita em ré e confira o mesmo duty nas entradas opostas. A rotação física de cada roda depende da carga e do motor. Os ajustes `LEFT_SIDE_INVERTED` e `RIGHT_SIDE_INVERTED` compensam a polaridade da montagem.
+Para conferir em bancada, mantenha a aceleração em 80% e percorra as cinco posições da direção (−100, −50, 0, +50 e +100). As duas pontes devem manter 204/255 em todas as posições. Repita em ré e confira o mesmo duty nas entradas opostas. A rotação física de cada roda depende da carga e do motor. Os ajustes `LEFT_SIDE_INVERTED` e `RIGHT_SIDE_INVERTED` compensam a polaridade da montagem.
 
 ## PWM e sentido de rotação
 

@@ -185,12 +185,17 @@
         const minimum = Number(input.min);
         const maximum = Number(input.max);
         const heldKeys = new Map();
+        let halfTurn = false;
         let pointerId = null;
         let pointerValue = 0;
 
         function applyValue() {
             const previous = input.value;
-            const keyValue = Array.from(heldKeys.values()).reduce((sum, value) => sum + value, 0);
+            let keyValue = 0;
+            for (const [key, value] of heldKeys) {
+                const steeringArrow = key === 'ArrowLeft' || key === 'ArrowRight';
+                keyValue += halfTurn && steeringArrow ? value / 2 : value;
+            }
             input.value = heldKeys.size ? keyValue : pointerValue;
             if (input.value !== previous) input.dispatchEvent(new Event('input', { bubbles: true }));
         }
@@ -234,6 +239,11 @@
 
         window.addEventListener('keydown', (event) => {
             if (input.disabled || event.ctrlKey || event.altKey || event.metaKey) return;
+            halfTurn = event.shiftKey;
+            if (event.key === 'Shift' && input === elements.steering && heldKeys.size) {
+                applyValue();
+                return;
+            }
             let value = arrows[event.key];
             if (value === undefined && event.target === input) {
                 if (event.key === 'Home' || event.key === 'PageDown') value = minimum;
@@ -246,6 +256,11 @@
             applyValue();
         });
         window.addEventListener('keyup', (event) => {
+            halfTurn = event.shiftKey;
+            if (event.key === 'Shift' && input === elements.steering && heldKeys.size) {
+                applyValue();
+                return;
+            }
             if (!heldKeys.delete(event.key)) return;
             event.preventDefault();
             applyValue();
@@ -328,7 +343,10 @@
 
         const deadZone = 2.5;
         const tilt = latestGamma - gammaCenter;
-        currentSteering = Math.abs(tilt) <= deadZone ? 0 : Math.sign(tilt) * 100;
+        const fullTurnDegrees = 15;
+        const magnitude = Math.abs(tilt);
+        const turn = magnitude >= fullTurnDegrees ? 100 : 50;
+        currentSteering = magnitude <= deadZone ? 0 : Math.sign(tilt) * turn;
         elements.steering.value = String(currentSteering);
         elements.steeringValue.textContent = `${currentSteering}%`;
         elements.tiltStatus.textContent = `Inclinação: ${Math.round(tilt)}°`;

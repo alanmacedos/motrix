@@ -14,8 +14,10 @@
 | Comando de direção | Ângulo lógico | Pulso PWM |
 |---:|---:|---:|
 | -100% | 45° | aproximadamente 1250 µs |
+| −50% | 86° | aproximadamente 1477 µs |
 | 0% pelo painel | 127° | aproximadamente 1705 µs |
 | Inicialização / parada de emergência | 90° | 1500 µs |
+| +50% | 168° | aproximadamente 1933 µs |
 | +100% | 210° | aproximadamente 2166 µs |
 
 A frequência é 50 Hz. Os ângulos da tabela são valores lógicos do firmware. O curso mecânico depende da montagem. Valide os extremos antes de acoplar o braço do servo.
