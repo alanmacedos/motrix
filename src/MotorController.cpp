@@ -67,6 +67,9 @@ bool MotorController::begin()
     Serial.printf("[MOTOR] GPIO left IN1/IN2=%u/%u, right IN1/IN2=%u/%u, nSLEEP=%u\n",
                   MotorPins::LEFT_IN1, MotorPins::LEFT_IN2,
                   MotorPins::RIGHT_IN1, MotorPins::RIGHT_IN2, MotorPins::DRIVER_SLEEP);
+    Serial.printf("[MOTOR] PWM %lu Hz, %u-bit, nSLEEP wake-up %lu us\n",
+                  static_cast<unsigned long>(PWM_FREQUENCY), PWM_RESOLUTION,
+                  static_cast<unsigned long>(DRIVER_WAKEUP_TIME_US));
     Serial.println("[MOTOR] Two motors per side are expected in parallel; each side shares one bridge command.");
 
     return true;

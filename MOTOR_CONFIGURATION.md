@@ -17,6 +17,35 @@ Cada par de motores recebe o mesmo sinal de velocidade e sentido. Os lados esque
 
 O pino nSLEEP habilita ou coloca o circuito integrado inteiro em baixo consumo. Como há apenas um driver, os dois lados compartilham essa habilitação.
 
+## Teste de bancada com a pinagem de `e54f5b7`
+
+O ambiente `drv8833-bancada` usa a mesma ordem de entradas do DRV8833 dianteiro de `e54f5b7`. O firmware continua com um único driver, com a ponte A para o lado esquerdo e a ponte B para o lado direito. Os dois ambientes usam o mesmo controle 4×4 e a mesma assistência diferencial.
+
+O commit antigo chamava a API LEDC do Arduino-ESP32 3.x diretamente. Os dois ambientes compartilham a plataforma atual, que usa o Arduino-ESP32 2.0.17, e a camada `PwmCompat.h` converte cada GPIO em seu canal LEDC nesse core. Assim, a comparação entre os ambientes mantém a mesma implementação do PWM e altera apenas a correspondência entre os GPIOs e as entradas do driver.
+
+| Entrada no módulo | `esp32doit-devkit-v1` | `drv8833-bancada` |
+|---|---:|---:|
+| IN1 / AIN1 | GPIO 25 | GPIO 26 |
+| IN2 / AIN2 | GPIO 26 | GPIO 27 |
+| IN3 / BIN1 | GPIO 27 | GPIO 14 |
+| IN4 / BIN2 | GPIO 14 | GPIO 25 |
+| nSLEEP | GPIO 33 | GPIO 33 |
+
+Confira qual coluna corresponde às ligações de sinal da bancada com a alimentação desligada. Na foto do módulo, `EEP` aparece ao lado de `J1`. Antes de ligar o GPIO 33, confirme que esse terminal é o nSLEEP e que a configuração de `J1` permite controlá-lo pelo GPIO, conforme o [guia elétrico](HARDWARE_CONFIGURATION.md#ligação-dos-motores-ao-drv8833).
+
+Selecione a porta da sua ESP32 no lugar de `COM5`, se necessário. Grave a interface em LittleFS se a placa ainda estiver com a interface de outra versão.
+
+```powershell
+pio run -e drv8833-bancada -t upload --upload-port COM5
+pio run -e drv8833-bancada -t uploadfs --upload-port COM5
+pio device monitor -e drv8833-bancada --port COM5
+```
+
+1. Comece com um motor em `OUT1/OUT2` e as rodas suspensas. Confirme no monitor serial a linha `[MOTOR]` com os pares `26/27` e `14/25` e o nSLEEP em GPIO 33.
+2. Com direção e ré em zero, suba a aceleração aos poucos. A 50%, espere cerca de 50% de duty em `IN1` e `IN3`, a 20 kHz (período de 50 µs), com `IN2` e `IN4` em nível baixo e `nSLEEP` em nível alto. Observe esses níveis nas entradas do módulo em relação ao GND comum.
+3. Volte a zero e teste a ré. O PWM deve passar para `IN2` e `IN4`, com `IN1` e `IN3` em nível baixo. Ao apertar STOP ou perder a conexão, as quatro entradas e `nSLEEP` devem voltar a nível baixo.
+4. Se o motor continuar parado, registre os sinais nas entradas e a tensão de VM durante o mesmo comando. Compare essas medições com a corrente na saída para verificar em qual ponto aparece a diferença.
+
 ## Tração integral fixa e assistência diferencial
 
 O comando de propulsão é calculado por `throttle - reverse`, limitado ao intervalo de −100 a +100. A tração 4×4 é fixa. Com a direção centralizada, ambos os lados recebem o mesmo PWM. Um comando de direção negativo reduz o lado esquerdo e um positivo reduz o lado direito. O lado externo recebe todo o PWM solicitado. A mesma regra vale em marcha à frente e à ré. Quando o comando líquido de propulsão é zero, o driver entra em repouso.
