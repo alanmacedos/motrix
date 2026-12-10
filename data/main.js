@@ -180,7 +180,7 @@
     }
 
     function bindDriveRange(input, output, arrows) {
-        const surface = input.parentElement;
+        const surface = input.closest('.steering-range, .vertical-control');
         const vertical = input.classList.contains('vertical-range');
         const minimum = Number(input.min);
         const maximum = Number(input.max);

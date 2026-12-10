@@ -102,13 +102,29 @@ h1 { margin: 5px 0 0; font-size: 25px; line-height: 1.15; letter-spacing: -.04em
 .control-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .control-title h2, .bottom-heading h2 { margin: 0; font-size: 13px; font-weight: 550; }
 .value { color: #f4eee7; font: 500 14px var(--mono); font-variant-numeric: tabular-nums; }
-.steering-range { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.steering-range { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 16px; }
 .range-caption { color: var(--muted); font-size: 8px; white-space: nowrap; }
-.steering-range, .range-shell { touch-action: none; cursor: pointer; }
+.steering-range { --thumb-width: 25px; min-height: 52px; }
+.steering-range > * { grid-row: 1; }
+.steering-range > .range-caption:first-child { grid-column: 1; }
+.steering-range > .range-caption:last-child { grid-column: 3; }
+.steering-scale, .horizontal-range { grid-column: 2; }
+.steering-scale {
+  display: flex;
+  justify-content: space-between;
+  align-self: center;
+  margin-inline: calc(var(--thumb-width) / 2);
+  transform: translateY(17px);
+  font: 9px/1 var(--mono);
+  color: #a4a7a8;
+  pointer-events: none;
+}
+.steering-scale > span { display: flex; flex-direction: column; align-items: center; width: 0; }
+.steering-scale > span::before { content: ""; width: 1px; height: 3px; margin-bottom: 2px; background: #77797b; }
+.steering-range, .vertical-control { touch-action: none; cursor: pointer; }
 /* The wrapper captures the drag while the native range stays keyboard-focusable. */
 .horizontal-range, .vertical-range { pointer-events: none; }
 .horizontal-range {
-  --thumb-width: 25px;
   width: 100%;
   height: 44px;
   margin: 0;
@@ -554,4 +570,24 @@ body {
   .bottom-heading { margin-bottom: 3px; }
   .lights-control { min-height: 48px; }
   .footer-note { display: none; }
+}
+
+/* Keep touch targets usable across the compact layouts above. */
+.dashboard button { min-width: 48px; min-height: 48px; }
+.dashboard .mode-option, .dashboard .calibrate-button { padding-inline: 14px; }
+.dashboard .lights-control { min-height: 56px; }
+@media (max-width: 760px) and (min-height: 741px) {
+  .dashboard .lights-control { min-height: 80px; }
+}
+.dashboard .emergency-stop { min-height: 52px; }
+@media (orientation: portrait) and (max-width: 760px) {
+  .dashboard { overflow-y: auto; touch-action: pan-y; }
+  .control-deck { flex-shrink: 0; }
+}
+@media (orientation: landscape) and (max-height: 440px) {
+  .steering-card { justify-content: flex-start; }
+  .steering-mode { margin-top: 2px; }
+  .steering-range { margin-top: 0; }
+  .control-deck { grid-template-rows: auto minmax(min-content, 1fr) auto auto; }
+  .dashboard { overflow-y: auto; touch-action: pan-y; }
 }
